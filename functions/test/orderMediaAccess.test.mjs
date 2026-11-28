@@ -23,11 +23,15 @@ describe("merchant order image access", () => {
     assert.match(source, /authorized = ownsOrder && recordedReceipt/);
   });
 
-  it("only signs a captain profile photo when the captain is assigned to a merchant-owned order", () => {
+  it("requires the exact order and verifies both merchant ownership and captain assignment", () => {
     assert.match(source, /captainId = match\[1\]/);
-    assert.match(source, /const candidateFields = \["captainId", "captainUid", "driverId", "assignedCaptainId"\]/);
-    assert.match(source, /orders\.docs\.some/);
-    assert.match(source, /order\[key\] === uid/);
+    assert.match(source, /"orderId"/);
+    assert.match(source, /معرف الطلب مطلوب للتحقق من صلاحية صورة الكابتن/);
+    assert.match(source, /db\.collection\("orders"\)\.doc\(orderId\)\.get\(\)/);
+    assert.match(source, /const assignedCaptain = \[/);
+    assert.match(source, /const ownsOrder = \[/);
+    assert.match(source, /authorized = assignedCaptain && ownsOrder/);
+    assert.doesNotMatch(source, /orders\.docs\.some/);
   });
 
   it("checks object existence and returns a short-lived read URL", () => {
