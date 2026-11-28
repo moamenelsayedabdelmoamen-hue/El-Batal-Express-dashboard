@@ -411,25 +411,31 @@ export const getMerchantOrderImageUrl = onCall(
       const match = storagePath.match(/^captains\/([^/]+)\/profile\/profile\.jpg$/);
       if (!match) throw new HttpsError("invalid-argument", "مسار صورة الكابتن غير صالح.");
       const captainId = match[1];
-      const captainSnap = await db.collection("captains").doc(captainId).get();
-      if (!captainSnap.exists) throw new HttpsError("not-found", "ملف الكابتن غير موجود.");
-
-      // Query by captain only (single-field index), then verify merchant ownership server-side.
-      const candidateFields = ["captainId", "captainUid", "driverId", "assignedCaptainId"];
-      for (const field of candidateFields) {
-        const orders = await db.collection("orders")
-          .where(field, "==", captainId)
-          .limit(50)
-          .get();
-        if (orders.docs.some((doc) => {
-          const order = doc.data() as Record<string, unknown>;
-          return ["merchantId", "restaurantId", "storeId", "vendorId", "ownerId"]
-            .some((key) => order[key] === uid);
-        })) {
-          authorized = true;
-          break;
-        }
+      const orderId = readString(
+        (request.data ?? {}) as Record<string, unknown>,
+        "orderId"
+      ).trim();
+      if (!orderId || orderId.length > 128 || orderId.includes("/")) {
+        throw new HttpsError("invalid-argument", "معرف الطلب مطلوب للتحقق من صلاحية صورة الكابتن.");
       }
+
+      const [captainSnap, orderSnap] = await Promise.all([
+        db.collection("captains").doc(captainId).get(),
+        db.collection("orders").doc(orderId).get(),
+      ]);
+      if (!captainSnap.exists) throw new HttpsError("not-found", "ملف الكابتن غير موجود.");
+      if (!orderSnap.exists) throw new HttpsError("not-found", "الطلب غير موجود.");
+
+      // Authorize against this exact order only; never infer access from another order
+      // that happens to belong to the same merchant/captain pair.
+      const order = (orderSnap.data() ?? {}) as Record<string, unknown>;
+      const assignedCaptain = [
+        "captainId", "captainUid", "driverId", "assignedCaptainId",
+      ].some((key) => order[key] === captainId);
+      const ownsOrder = [
+        "merchantId", "restaurantId", "storeId", "vendorId", "ownerId",
+      ].some((key) => order[key] === uid);
+      authorized = assignedCaptain && ownsOrder;
     } else {
       throw new HttpsError("invalid-argument", "نوع الصورة غير مدعوم.");
     }
