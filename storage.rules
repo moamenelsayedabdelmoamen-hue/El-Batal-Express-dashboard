@@ -64,6 +64,7 @@ service firebase.storage {
     function isMerchantOfOrder(orderData) {
       return isMerchantAccount() && (
         ('merchantId' in orderData && orderData.merchantId == request.auth.uid) ||
+        ('userId' in orderData && orderData.userId == request.auth.uid) ||
         ('restaurantId' in orderData && orderData.restaurantId == request.auth.uid) ||
         ('storeId' in orderData && orderData.storeId == request.auth.uid) ||
         ('vendorId' in orderData && orderData.vendorId == request.auth.uid) ||
