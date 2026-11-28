@@ -400,7 +400,7 @@ export const getMerchantOrderImageUrl = onCall(
       const orderSnap = await db.collection("orders").doc(match[1]).get();
       if (!orderSnap.exists) throw new HttpsError("not-found", "الطلب غير موجود.");
       const order = (orderSnap.data() ?? {}) as Record<string, unknown>;
-      const ownsOrder = ["merchantId", "restaurantId", "storeId", "vendorId", "ownerId"]
+      const ownsOrder = ["merchantId", "userId", "restaurantId", "storeId", "vendorId", "ownerId"]
         .some((key) => order[key] === uid);
       const recordedReceipt = [
         "receiptImagePath", "receiptImageUrl", "receiptPath", "receiptUrl",
@@ -433,7 +433,7 @@ export const getMerchantOrderImageUrl = onCall(
         "captainId", "captainUid", "driverId", "assignedCaptainId",
       ].some((key) => order[key] === captainId);
       const ownsOrder = [
-        "merchantId", "restaurantId", "storeId", "vendorId", "ownerId",
+        "merchantId", "userId", "restaurantId", "storeId", "vendorId", "ownerId",
       ].some((key) => order[key] === uid);
       authorized = assignedCaptain && ownsOrder;
     } else {
