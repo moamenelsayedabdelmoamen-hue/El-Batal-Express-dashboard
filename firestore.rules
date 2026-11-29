@@ -576,10 +576,15 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
-    // Official subscription packages catalog: readable by signed-in users; server-written only.
+    // Official subscription packages: active plans are readable by merchants; admins can inspect all.
+    // All writes remain server-only (Admin SDK bypasses Firestore client rules).
     match /subscription_packages/{packageId} {
-      allow read: if isSignedIn();
-      allow write: if false;
+      allow get, list: if isAdmin() || (
+        isMerchantAccount()
+        && 'isActive' in existing()
+        && existing().isActive == true
+      );
+      allow create, update, delete: if false;
     }
 
     // Central financial ledger: readable by admin and owning merchant only; strictly server-written.
