@@ -48,51 +48,51 @@ function collectSourceFiles(dir) {
 describe("Static Security & Architecture Invariants (Rules + Server-Only + Paymob Removal)", () => {
   it("1. firestore.rules allows merchant-scoped reads but blocks every direct write to manual_subscription_requests", () => {
     const requestRules = firestoreRules.match(
-      /match\\s+\\/manual_subscription_requests\\/\\{requestId\\}\\s*\\{([\\s\\S]*?)\\n    \\}/
+      /match\s+\/manual_subscription_requests\/\{requestId\}\s*\{([\s\S]*?)\n    \}/
     )?.[1] || "";
-    assert.match(requestRules, /allow get, list:\\s*if isAdmin\\(\\) \\|\\|/);
-    assert.match(requestRules, /allow create, update, delete:\\s*if false;/);
-    assert.doesNotMatch(requestRules, /allow\\s+(?:create|update|delete|write):\\s*if\\s+(?!false\\s*;)/);
+    assert.match(requestRules, /allow get, list:\s*if isAdmin\(\) \|\|/);
+    assert.match(requestRules, /allow create, update, delete:\s*if false;/);
+    assert.doesNotMatch(requestRules, /allow\s+(?:create|update|delete|write):\s*if\s+(?!false\s*;)/);
   });
 
   it("2. firestore.rules locks subscription and financial collections to server-only writes and scopes merchant reads", () => {
     assert.match(
       firestoreRules,
-      /match\\s+\\/settings\\/\\{settingId\\}\\s*\\{[\\s\\S]*?'manual_subscription_config'[\\s\\S]*?allow write:\\s*if false;/
+      /match\s+\/settings\/\{settingId\}\s*\{[\s\S]*?'manual_subscription_config'[\s\S]*?allow write:\s*if false;/
     );
     const packageRules = firestoreRules.match(
-      /match\\s+\\/subscription_packages\\/\\{packageId\\}\\s*\\{([\\s\\S]*?)\\n    \\}/
+      /match\s+\/subscription_packages\/\{packageId\}\s*\{([\s\S]*?)\n    \}/
     )?.[1] || "";
-    assert.match(packageRules, /allow get, list:\\s*if isAdmin\\(\\) \\|\\|/);
-    assert.match(packageRules, /isMerchantAccount\\(\\)/);
-    assert.match(packageRules, /'isActive' in existing\\(\\)/);
-    assert.match(packageRules, /existing\\(\\)\\.isActive == true/);
-    assert.match(packageRules, /allow create, update, delete:\\s*if false;/);
-    assert.doesNotMatch(packageRules, /allow\\s+(?:create|update|delete|write):\\s*if\\s+(?!false\\s*;)/);
+    assert.match(packageRules, /allow get, list:\s*if isAdmin\(\) \|\|/);
+    assert.match(packageRules, /isMerchantAccount\(\)/);
+    assert.match(packageRules, /'isActive' in existing\(\)/);
+    assert.match(packageRules, /existing\(\)\.isActive == true/);
+    assert.match(packageRules, /allow create, update, delete:\s*if false;/);
+    assert.doesNotMatch(packageRules, /allow\s+(?:create|update|delete|write):\s*if\s+(?!false\s*;)/);
 
     assert.match(
       firestoreRules,
-      /match\\s+\\/subscriptions\\/\\{subscriptionId\\}\\s*\\{[\\s\\S]*?allow create, update, delete:\\s*if false;/
+      /match\s+\/subscriptions\/\{subscriptionId\}\s*\{[\s\S]*?allow create, update, delete:\s*if false;/
     );
     const historyRules = firestoreRules.match(
-      /match\\s+\\/subscription_history\\/\\{historyId\\}\\s*\\{([\\s\\S]*?)\\n    \\}/
+      /match\s+\/subscription_history\/\{historyId\}\s*\{([\s\S]*?)\n    \}/
     )?.[1] || "";
-    assert.match(historyRules, /allow get, list:\\s*if isAdmin\\(\\) \\|\\|/);
-    assert.match(historyRules, /isMerchantAccount\\(\\)/);
-    assert.match(historyRules, /existing\\(\\)\\.merchantId == request\\.auth\\.uid/);
-    assert.match(historyRules, /allow create, update, delete:\\s*if false;/);
+    assert.match(historyRules, /allow get, list:\s*if isAdmin\(\) \|\|/);
+    assert.match(historyRules, /isMerchantAccount\(\)/);
+    assert.match(historyRules, /existing\(\)\.merchantId == request\.auth\.uid/);
+    assert.match(historyRules, /allow create, update, delete:\s*if false;/);
 
     assert.match(
       firestoreRules,
-      /match\\s+\\/payments\\/\\{paymentId\\}\\s*\\{[\\s\\S]*?allow create, update, delete:\\s*if false;/
+      /match\s+\/payments\/\{paymentId\}\s*\{[\s\S]*?allow create, update, delete:\s*if false;/
     );
     assert.match(
       firestoreRules,
-      /match\\s+\\/operation_logs\\/\\{logId\\}\\s*\\{[\\s\\S]*?allow read:\\s*if isAdmin\\(\\);[\\s\\S]*?allow write:\\s*if false;/
+      /match\s+\/operation_logs\/\{logId\}\s*\{[\s\S]*?allow read:\s*if isAdmin\(\);[\s\S]*?allow write:\s*if false;/
     );
     assert.match(
       firestoreRules,
-      /match\\s+\\/webhook_events\\/\\{eventId\\}\\s*\\{[\\s\\S]*?allow read:\\s*if isAdmin\\(\\);[\\s\\S]*?allow write:\\s*if false;/
+      /match\s+\/webhook_events\/\{eventId\}\s*\{[\s\S]*?allow read:\s*if isAdmin\(\);[\s\S]*?allow write:\s*if false;/
     );
   });
 
