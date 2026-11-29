@@ -51,6 +51,15 @@ describe("Static Security & Architecture Invariants (Rules + Server-Only + Paymo
       /match\s+\/manual_subscription_requests\/\{requestId\}\s*\{([\s\S]*?)\n    \}/
     )?.[1] || "";
     assert.match(requestRules, /allow get, list:\s*if isAdmin\(\) \|\|/);
+    assert.match(requestRules, /allow create, update, delete:\s*if false;/);
+    assert.doesNotMatch(requestRules, /allow\s+(?:create|update|delete|write):\s*if\s+(?!false\s*;)/);
+  });
+
+  it("2. firestore.rules locks subscription and financial collections to server-only writes and scopes merchant reads", () => {
+    assert.match(
+      firestoreRules,
+      /match\s+\/settings\/\{settingId\}\s*\{[\s\S]*?'manual_subscription_config'[\s\S]*?allow write:\s*if false;/
+    );
     const packageRules = firestoreRules.match(
       /match\s+\/subscription_packages\/\{packageId\}\s*\{([\s\S]*?)\n    \}/
     )?.[1] || "";
@@ -61,24 +70,18 @@ describe("Static Security & Architecture Invariants (Rules + Server-Only + Paymo
     assert.match(packageRules, /allow create, update, delete:\s*if false;/);
     assert.doesNotMatch(packageRules, /allow\s+(?:create|update|delete|write):\s*if\s+(?!false\s*;)/);
 
+    assert.match(
+      firestoreRules,
+      /match\s+\/subscriptions\/\{subscriptionId\}\s*\{[\s\S]*?allow create, update, delete:\s*if false;/
+    );
     const historyRules = firestoreRules.match(
       /match\s+\/subscription_history\/\{historyId\}\s*\{([\s\S]*?)\n    \}/
     )?.[1] || "";
     assert.match(historyRules, /allow get, list:\s*if isAdmin\(\) \|\|/);
     assert.match(historyRules, /isMerchantAccount\(\)/);
     assert.match(historyRules, /existing\(\)\.merchantId == request\.auth\.uid/);
-    assert.match(historyRules, /allow create, update, delete:\s*if false;/);    assert.match(
-      firestoreRules,
-      /match\s+\/subscription_packages\/\{packageId\}\s*\{[\s\S]*?allow read:\s*if isSignedIn\(\);[\s\S]*?allow write:\s*if false;/
-    );
-    assert.match(
-      firestoreRules,
-      /match\s+\/subscriptions\/\{subscriptionId\}\s*\{[\s\S]*?allow create, update, delete:\s*if false;/
-    );
-    assert.match(
-      firestoreRules,
-      /match\s+\/subscription_history\/\{historyId\}\s*\{[\s\S]*?allow create, update, delete:\s*if false;/
-    );
+    assert.match(historyRules, /allow create, update, delete:\s*if false;/);
+
     assert.match(
       firestoreRules,
       /match\s+\/payments\/\{paymentId\}\s*\{[\s\S]*?allow create, update, delete:\s*if false;/
