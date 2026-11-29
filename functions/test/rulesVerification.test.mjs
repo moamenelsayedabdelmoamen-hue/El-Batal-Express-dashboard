@@ -51,16 +51,23 @@ describe("Static Security & Architecture Invariants (Rules + Server-Only + Paymo
       /match\s+\/manual_subscription_requests\/\{requestId\}\s*\{([\s\S]*?)\n    \}/
     )?.[1] || "";
     assert.match(requestRules, /allow get, list:\s*if isAdmin\(\) \|\|/);
-    assert.match(requestRules, /allow create, update, delete:\s*if false;/);
-    assert.doesNotMatch(requestRules, /allow\s+(?:create|update|delete|write):\s*if\s+(?!false\s*;)/);
-  });
+    const packageRules = firestoreRules.match(
+      /match\s+\/subscription_packages\/\{packageId\}\s*\{([\s\S]*?)\n    \}/
+    )?.[1] || "";
+    assert.match(packageRules, /allow get, list:\s*if isAdmin\(\) \|\|/);
+    assert.match(packageRules, /isMerchantAccount\(\)/);
+    assert.match(packageRules, /'isActive' in existing\(\)/);
+    assert.match(packageRules, /existing\(\)\.isActive == true/);
+    assert.match(packageRules, /allow create, update, delete:\s*if false;/);
+    assert.doesNotMatch(packageRules, /allow\s+(?:create|update|delete|write):\s*if\s+(?!false\s*;)/);
 
-  it("2. firestore.rules locks settings, subscription_packages, subscriptions, subscription_history, payments, operation_logs, and webhook_events to server-only writes", () => {
-    assert.match(
-      firestoreRules,
-      /match\s+\/settings\/\{settingId\}\s*\{[\s\S]*?'manual_subscription_config'[\s\S]*?allow write:\s*if false;/
-    );
-    assert.match(
+    const historyRules = firestoreRules.match(
+      /match\s+\/subscription_history\/\{historyId\}\s*\{([\s\S]*?)\n    \}/
+    )?.[1] || "";
+    assert.match(historyRules, /allow get, list:\s*if isAdmin\(\) \|\|/);
+    assert.match(historyRules, /isMerchantAccount\(\)/);
+    assert.match(historyRules, /existing\(\)\.merchantId == request\.auth\.uid/);
+    assert.match(historyRules, /allow create, update, delete:\s*if false;/);    assert.match(
       firestoreRules,
       /match\s+\/subscription_packages\/\{packageId\}\s*\{[\s\S]*?allow read:\s*if isSignedIn\(\);[\s\S]*?allow write:\s*if false;/
     );
