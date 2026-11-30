@@ -112,36 +112,7 @@ export const CaptainsPage: React.FC = () => {
     }));
   };
 
-  const getCaptainPhotoFallbacks = (captain: Captain): string[] => {
-    const candidateIds = Array.from(
-      new Set(
-        [
-          captain.id,
-          captain.raw?.uid,
-          captain.raw?.userId,
-          captain.raw?.captainId,
-          captain.raw?.authUid,
-          captain.raw?.id,
-        ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
-      )
-    );
 
-    const paths: string[] = [];
-    candidateIds.forEach((cid) => {
-      paths.push(`captains/${cid}/profile/profile.jpg`);
-      paths.push(`captains/${cid}/profile/profile.jpeg`);
-      paths.push(`captains/${cid}/profile/profile.png`);
-      paths.push(`captains/${cid}/profile/profile.webp`);
-      paths.push(`captains/${cid}/profile.jpg`);
-      paths.push(`captains/${cid}/avatar.jpg`);
-      paths.push(`drivers/${cid}/profile/profile.jpg`);
-      paths.push(`captains/${cid}/profile`);
-      paths.push(`captains/${cid}`);
-      paths.push(`profile_images/${cid}`);
-      paths.push(`users/${cid}`);
-    });
-    return paths;
-  };
 
   const handlePhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>, captainId?: string) => {
     const file = e.target.files?.[0];
@@ -577,7 +548,6 @@ export const CaptainsPage: React.FC = () => {
                 {filteredCaptains.map((captain) => {
                   const isPassVisible = Boolean(visiblePasswords[captain.id]);
                   const canReceive = captain.canReceiveOrders !== false;
-                  const storageFallbacks = getCaptainPhotoFallbacks(captain);
 
                   return (
                     <tr key={captain.id} className="hover:bg-zinc-900/40 transition-colors">
@@ -586,7 +556,6 @@ export const CaptainsPage: React.FC = () => {
                         <div className="flex items-center gap-3">
                           <FirebaseImage
                             src={captain.profileImage || captain.photoURL}
-                            fallbackStoragePaths={storageFallbacks}
                             alt={`صورة الكابتن ${captain.name}`}
                             className="w-11 h-11 rounded-2xl border border-blue-500/30 shadow-xs"
                             onClick={() => setViewingCaptain(captain)}
@@ -878,7 +847,6 @@ export const CaptainsPage: React.FC = () => {
             <div className="flex items-center gap-4 mb-6">
               <FirebaseImage
                 src={viewingCaptain.profileImage || viewingCaptain.photoURL}
-                fallbackStoragePaths={getCaptainPhotoFallbacks(viewingCaptain)}
                 alt={viewingCaptain.name}
                 className="w-16 h-16 rounded-2xl border border-blue-500/30"
                 fallbackContent={
@@ -1031,7 +999,6 @@ export const CaptainsPage: React.FC = () => {
                 <div className="flex items-center gap-3 mb-2">
                   <FirebaseImage
                     src={formData.profileImage}
-                    fallbackStoragePaths={getCaptainPhotoFallbacks(editingCaptain)}
                     alt={formData.name}
                     className="w-12 h-12 rounded-2xl border border-zinc-700"
                     fallbackContent={
