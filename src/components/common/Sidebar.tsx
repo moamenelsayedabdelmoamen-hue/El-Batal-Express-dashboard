@@ -19,6 +19,7 @@ import {
   ClipboardCheck,
   Package,
   UserCheck,
+  Wallet,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotifications } from '../../contexts/NotificationContext';
@@ -50,6 +51,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
     { to: '/shifts', label: 'إدارة شفتات العمل', icon: CalendarClock },
     { to: '/merchants', label: 'التجار', icon: UtensilsCrossed },
     { to: '/captains', label: 'الكباتن', icon: Bike },
+    { to: '/wallet', label: 'المحفظة', icon: Wallet },
     {
       to: '/captain-registrations',
       label: 'إدارة طلبات تسجيل الكباتن',
