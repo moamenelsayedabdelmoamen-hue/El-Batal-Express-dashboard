@@ -437,7 +437,7 @@ export const DashboardPage: React.FC = () => {
                   <th className="py-3 px-4">اسم التاجر</th>
                   <th className="py-3 px-4">العميل</th>
                   <th className="py-3 px-4">الكابتن</th>
-                  <th className="py-3 px-4">المبلغ</th>
+                  <th className="py-3 px-4">خدمة التوصيل</th>
                   <th className="py-3 px-4">الحالة</th>
                   <th className="py-3 px-4">الوقت</th>
                 </tr>
@@ -463,7 +463,8 @@ export const DashboardPage: React.FC = () => {
                       {order.captainName || '—'}
                     </td>
                     <td className="py-3.5 px-4 font-black text-white font-['Outfit',sans-serif] text-xs">
-                      {order.total} ج.م
+                      {order.serviceFee || (order.deliveryFee > 0 ? order.deliveryFee.toLocaleString('ar-EG') : '—')}
+                      {(order.serviceFee || order.deliveryFee > 0) ? ' ج.م' : ''}
                     </td>
                     <td className="py-3.5 px-4">
                       <StatusBadge status={order.status} type="order" />
