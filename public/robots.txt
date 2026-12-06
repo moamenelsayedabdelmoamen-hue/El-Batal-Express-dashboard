@@ -1,4 +1,24 @@
 User-agent: *
-Allow: /
+Allow: /home
+Allow: /privacy-policy
+Allow: /terms-of-service
+Disallow: /login
+Disallow: /register-admin
+Disallow: /dashboard
+Disallow: /live-map
+Disallow: /send-order
+Disallow: /shifts
+Disallow: /merchants
+Disallow: /restaurants
+Disallow: /captains
+Disallow: /captain-registrations
+Disallow: /orders
+Disallow: /packages
+Disallow: /subscription-requests
+Disallow: /subscriptions
+Disallow: /payments
+Disallow: /sheets
+Disallow: /admins
+Disallow: /settings
 
 Sitemap: https://elbatalexpress.web.app/sitemap.xml
