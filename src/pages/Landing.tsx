@@ -22,8 +22,8 @@ import {
   getInitialPublicLang,
   savePublicLang,
 } from '../config/site';
-import heroDispatchImg from '../assets/images/hero_elbatal_dispatch_1794780267627.jpg';
-import operationsImg from '../assets/images/ecosystem_operations_1794780268920.jpg';
+import heroDispatchImg from '../assets/images/صورة ChatGPT 6 ديسمبر 2026، 10_33_25 م.webp';
+import operationsImg from '../assets/images/صورة ChatGPT 6 ديسمبر 2026، 10_39_08 م.webp';
 
 export const LandingPage: React.FC = () => {
   const location = useLocation();
