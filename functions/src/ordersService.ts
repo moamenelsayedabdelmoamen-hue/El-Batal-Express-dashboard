@@ -678,7 +678,6 @@ export class OrderServerService {
       }
 
       const order = orderSnap.data() ?? {};
-      const captain = captainSnap.data() ?? {};
       const assignedUid = extractOrderCaptainUid(order);
       if (!assignedUid || assignedUid !== uid) {
         throw new DomainHttpsError(
@@ -746,12 +745,10 @@ export class OrderServerService {
         );
       }
 
-      const rawRate = readNumber(captain, "commissionRate") ?? 0;
-      const commissionRate = rawRate > 0 && rawRate < 1 ? rawRate : 0;
-      const platformCommission =
-        Math.round(grossFee * commissionRate * 100) / 100;
-      const earnedAmount =
-        Math.round((grossFee - platformCommission) * 100) / 100;
+      // Platform commission is currently disabled: captains receive the full
+      // delivery fee. Keep the persisted commission field at zero for new settlements.
+      const platformCommission = 0;
+      const earnedAmount = Math.round(grossFee * 100) / 100;
 
       const orderNumber = readString(order, "orderNumber", "order_number") || orderId;
       const merchantId = readString(
