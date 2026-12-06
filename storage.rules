@@ -17,19 +17,27 @@ service firebase.storage {
         && firestore.get(/databases/(default)/documents/admins/$(request.auth.uid)).data.status in ['active', 'approved'];
     }
 
+    function isNotDisabledAdminDocument() {
+      return !firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid))
+        || !(firestore.get(/databases/(default)/documents/admins/$(request.auth.uid)).data.status
+          in ['suspended', 'disabled', 'blocked', 'rejected', 'inactive']);
+    }
+
     function isAdmin() {
       return isAuthenticated()
         && 'email_verified' in request.auth.token
         && request.auth.token.email_verified == true
+        && isNotDisabledAdminDocument()
         && (
-          (
+          isActiveAdminDocument()
+          || (
             'email' in request.auth.token
             && request.auth.token.email in [
               'moamen.elsayed.abdelmoamen@gmail.com',
+              'Moamen.elsayed.abdelmoamen@gmail.com',
               'admin@elbatalexpress.com'
             ]
           )
-          || isActiveAdminDocument()
         );
     }
 
