@@ -27,6 +27,7 @@ export const DashboardLayout: React.FC = () => {
   const getPageTitle = (pathname: string): string => {
     if (pathname.includes('/live-map')) return 'الخريطة المباشرة والمواقع الحية';
     if (pathname.includes('/send-order')) return 'إرسال طلب إلى كابتن التوصيل';
+    if (pathname.includes('/captain-notifications')) return 'إرسال إشعارات للكباتن';
     if (pathname.includes('/shifts')) return 'إدارة شفتات وساعات عمل الكباتن';
     if (pathname.includes('/merchants') || pathname.includes('/restaurants')) return 'إدارة التجار';
     if (pathname.includes('/wallet')) return 'محافظ الكباتن';

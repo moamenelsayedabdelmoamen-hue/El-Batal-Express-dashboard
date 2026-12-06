@@ -1,0 +1,30 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+
+const source = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
+
+test("captain push notification callable is exported and admin protected", () => {
+  assert.match(source, /export const sendCaptainPushNotification = onCall\(/);
+  const start = source.indexOf("export const sendCaptainPushNotification = onCall(");
+  const end = source.indexOf("function requireOrderId", start);
+  assert.ok(start >= 0 && end > start, "callable block should be present");
+  const callable = source.slice(start, end);
+  assert.match(callable, /await requireAdminUid\(/);
+  assert.match(callable, /resolveCaptainAccountStatus\(data\) !== "approved"/);
+});
+
+test("captain push sender validates audience and message size", () => {
+  assert.match(source, /\["all", "online", "single"\]/);
+  assert.match(source, /title\.length > 80/);
+  assert.match(source, /body\.length > 500/);
+  assert.match(source, /audience === "online" && data\.isOnline !== true/);
+});
+
+test("captain push sender uses bounded FCM batches and stores aggregate results", () => {
+  assert.match(source, /offset \+= 500/);
+  assert.match(source, /messaging\.sendEach\(messages\)/);
+  assert.match(source, /collection\("captain_notification_logs"\)/);
+  assert.match(source, /successCount/);
+  assert.match(source, /failureCount/);
+});
