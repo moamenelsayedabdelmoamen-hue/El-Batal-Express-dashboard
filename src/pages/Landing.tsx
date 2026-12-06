@@ -217,6 +217,8 @@ export const LandingPage: React.FC = () => {
                       : 'El Batal Express urban delivery courier dispatch'
                   }
                   className="w-full h-full object-cover"
+                  fetchPriority="high"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#090b10] via-[#090b10]/25 to-transparent" />
@@ -267,6 +269,8 @@ export const LandingPage: React.FC = () => {
                       : 'Delivery operations workstation and route visualization'
                   }
                   className="w-full h-full object-cover"
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                 />
               </div>
