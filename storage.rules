@@ -41,6 +41,20 @@ service firebase.storage {
         );
     }
 
+    // Dedicated notification uploader: verified, explicitly allowlisted admin accounts only.
+    // This avoids a cross-service Firestore lookup during Storage image upload authorization.
+    function isCaptainNotificationAdmin() {
+      return isAuthenticated()
+        && 'email_verified' in request.auth.token
+        && request.auth.token.email_verified == true
+        && 'email' in request.auth.token
+        && request.auth.token.email in [
+          'moamen.elsayed.abdelmoamen@gmail.com',
+          'Moamen.elsayed.abdelmoamen@gmail.com',
+          'admin@elbatalexpress.com'
+        ];
+    }
+
     // Trusted DB-backed merchant account check
     function isMerchantAccount() {
       return isAuthenticated() &&
@@ -332,7 +346,9 @@ service firebase.storage {
     // Download-token URLs are passed to FCM so Android can fetch the image without
     // granting broad unauthenticated Storage reads.
     match /captain_notifications/{allFiles=**} {
-      allow read, write: if isAdmin() && isValidImageUploadForNotification();
+      allow read: if isCaptainNotificationAdmin();
+      allow create, update: if isCaptainNotificationAdmin() && isValidImageUploadForNotification();
+      allow delete: if isCaptainNotificationAdmin();
     }
 
     // 5. Default zero-trust deny for all other paths
