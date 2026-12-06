@@ -768,33 +768,33 @@ describe("El-Batal Cloud Functions Order Server Service", () => {
       merchantConfirmed: true,
     });
 
-    // Duplicate concurrent confirmDelivery calls -> balance credited ONLY ONCE (50 - 10% = 45 EGP)
+    // Duplicate concurrent confirmDelivery calls -> balance credited ONLY ONCE (full delivery fee (50 EGP))
     db.YieldOnRead = true;
     const [d1, d2] = await Promise.all([
       service.confirmDelivery("cap_1", {orderId: "ord_life", earnedAmount: 9999}),
       service.confirmDelivery("cap_1", {orderId: "ord_life"}),
     ]);
 
-    assert.equal(d1.earnedAmount, 45.0);
-    assert.equal(d2.earnedAmount, 45.0);
+    assert.equal(d1.earnedAmount, 50.0);
+    assert.equal(d2.earnedAmount, 50.0);
     assert.ok(d1.alreadyCompleted !== d2.alreadyCompleted, "Exactly one call settles, one is idempotent");
 
     const updatedCaptain = db.getDocData("captains/cap_1");
     assert.equal(updatedCaptain.activeMerchantId, undefined);
     assert.equal(updatedCaptain.currentMerchantId, undefined);
-    assert.equal(updatedCaptain.walletBalance, 145.0);
+    assert.equal(updatedCaptain.walletBalance, 150.0);
     assert.equal(updatedCaptain.totalOrdersCount, 6);
     // Dispatch skips captains whose availabilityStatus is still "on_trip".
     assert.equal(updatedCaptain.availabilityStatus, "available");
 
     const dayKey = getCairoTimeContext(now).dayKey;
     const dailyWallet = db.getDocData(`captains/cap_1/daily_wallets/${dayKey}`);
-    assert.equal(dailyWallet.totalEarnings, 45.0);
+    assert.equal(dailyWallet.totalEarnings, 50.0);
     assert.equal(dailyWallet.deliveredOrdersCount, 1);
 
     const ledger = db.getDocData("captains/cap_1/transactions/delivery_ord_life");
-    assert.equal(ledger.amount, 45.0);
-    assert.equal(ledger.platformCommission, 5.0);
+    assert.equal(ledger.amount, 50.0);
+    assert.equal(ledger.platformCommission, 0);
     assert.equal(ledger.grossDeliveryFee, 50.0);
   });
 
