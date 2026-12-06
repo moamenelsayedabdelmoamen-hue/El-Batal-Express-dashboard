@@ -551,6 +551,9 @@ function mapDocToOrder(
     captainName: realCaptainName,
     receiptImageUrl: rawReceiptUrl,
     receiptImagePath: rawReceiptPath,
+    // Merchant-entered delivery service fee is kept as entered (e.g. "25" or "25 جنيه").
+    // It is distinct from deliveryFee, which represents the captain's earning.
+    serviceFee: String(data.serviceFee ?? data.price ?? '').trim(),
     subtotal:
       typeof data.subtotal === 'number'
         ? data.subtotal
