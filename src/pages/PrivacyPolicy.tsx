@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldCheck, AlertTriangle, Mail } from 'lucide-react';
 import { PublicLayout } from '../components/public/PublicLayout';
+import { PageSEO } from '../components/public/PageSEO';
 import {
   PublicLang,
   SITE_CONFIG,
@@ -551,6 +552,7 @@ export const PrivacyPolicyPage: React.FC = () => {
 
   return (
     <PublicLayout lang={lang} onToggleLang={handleToggleLang}>
+      <PageSEO title={isAr ? 'سياسة الخصوصية | البطل إكسبريس' : 'Privacy Policy | El Batal Express'} description={isAr ? 'اقرأ سياسة الخصوصية لمنصة البطل إكسبريس، وكيفية التعامل مع بيانات التجار وكباتن التوصيل ومسؤولي النظام.' : 'Read the El Batal Express privacy policy and learn how merchant, delivery captain, and administrator data is handled.'} path="/privacy-policy" lang={lang} />
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-10">
         {/* Header */}
         <header className="space-y-4 pb-8 border-b border-zinc-800/80">
