@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { collection, getDocs } from 'firebase/firestore';
+import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
 import { httpsCallable } from 'firebase/functions';
 import { BellRing, Send, Users, UserCheck, Wifi, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
-import { db, functions, isFirebaseConfigured } from '../firebase/config';
+import { db, functions, isFirebaseConfigured, storage } from '../firebase/config';
 
 type Audience = 'all' | 'online' | 'single';
 interface CaptainOption {
@@ -25,11 +26,18 @@ export const CaptainNotificationsPage: React.FC = () => {
   const [captainId, setCaptainId] = useState('');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState('');
   const [captains, setCaptains] = useState<CaptainOption[]>([]);
   const [loadingCaptains, setLoadingCaptains] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<SendResult | null>(null);
+
+  useEffect(() => {
+    if (!imagePreview) return;
+    return () => URL.revokeObjectURL(imagePreview);
+  }, [imagePreview]);
 
   useEffect(() => {
     let active = true;
@@ -77,8 +85,15 @@ export const CaptainNotificationsPage: React.FC = () => {
     setError('');
     setResult(null);
     try {
+      let imageUrl: string | undefined;
+      if (imageFile) {
+        const extension = imageFile.type === 'image/png' ? 'png' : imageFile.type === 'image/webp' ? 'webp' : 'jpg';
+        const imagePath = `captain_notifications/${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`;
+        const uploadedImage = await uploadBytes(storageRef(storage, imagePath), imageFile, { contentType: imageFile.type });
+        imageUrl = await getDownloadURL(uploadedImage.ref);
+      }
       const sendNotification = httpsCallable<
-        { audience: Audience; captainId?: string; title: string; body: string },
+        { audience: Audience; captainId?: string; title: string; body: string; imageUrl?: string },
         SendResult
       >(functions, 'sendCaptainPushNotification');
       const response = await sendNotification({
@@ -86,6 +101,7 @@ export const CaptainNotificationsPage: React.FC = () => {
         ...(audience === 'single' ? { captainId } : {}),
         title: title.trim(),
         body: body.trim(),
+        ...(imageUrl ? { imageUrl } : {}),
       });
       setResult(response.data);
     } catch (sendError) {
@@ -181,6 +197,58 @@ export const CaptainNotificationsPage: React.FC = () => {
               className="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-3 text-sm text-zinc-100 outline-none focus:border-amber-500"
             />
             <div className="text-left text-xs text-zinc-500">{title.length}/80</div>
+          </div>
+          <div className="space-y-2">
+            <label htmlFor="push-image" className="block text-sm font-semibold text-zinc-300">صورة الإشعار (اختياري)</label>
+            <input
+              id="push-image"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(event) => {
+                const file = event.target.files?.[0] ?? null;
+                if (!file) {
+                  setImageFile(null);
+                  setImagePreview('');
+                  return;
+                }
+                if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+                  setError('اختر صورة بصيغة JPG أو PNG أو WEBP فقط.');
+                  event.target.value = '';
+                  return;
+                }
+                if (file.size > 5 * 1024 * 1024) {
+                  setError('حجم صورة الإشعار يجب ألا يتجاوز 5 ميجابايت.');
+                  event.target.value = '';
+                  return;
+                }
+                setError('');
+                setImageFile(file);
+                setImagePreview(URL.createObjectURL(file));
+                setResult(null);
+              }}
+              className="block w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-3 text-sm text-zinc-300 file:ml-3 file:rounded-lg file:border-0 file:bg-amber-500 file:px-3 file:py-2 file:font-bold file:text-zinc-950"
+            />
+            <p className="text-xs text-zinc-500">JPG أو PNG أو WEBP — بحد أقصى 5 ميجابايت.</p>
+            {imagePreview && (
+              <div className="flex items-start gap-3 rounded-xl border border-zinc-800 bg-zinc-900/60 p-3">
+                <img src={imagePreview} alt="معاينة صورة الإشعار" className="h-28 w-28 rounded-lg object-cover" />
+                <div className="min-w-0 flex-1">
+                  <p className="break-all text-xs text-zinc-300">{imageFile?.name}</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setImageFile(null);
+                      setImagePreview('');
+                      const input = document.getElementById('push-image') as HTMLInputElement | null;
+                      if (input) input.value = '';
+                    }}
+                    className="mt-3 text-xs font-bold text-rose-400 hover:text-rose-300"
+                  >
+                    إزالة الصورة
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
           <div className="space-y-2">
             <label htmlFor="push-body" className="block text-sm font-semibold text-zinc-300">نص الرسالة</label>
