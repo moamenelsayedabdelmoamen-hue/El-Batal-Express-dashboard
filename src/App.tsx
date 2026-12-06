@@ -29,6 +29,7 @@ const GoogleSheetsPage = lazy(() => import('./pages/GoogleSheets').then((m) => (
 const LiveMapPage = lazy(() => import('./pages/LiveMap').then((m) => ({ default: m.LiveMapPage })));
 const CaptainShiftsPage = lazy(() => import('./pages/CaptainShifts').then((m) => ({ default: m.CaptainShiftsPage })));
 const CaptainRegistrationsPage = lazy(() => import('./pages/CaptainRegistrations').then((m) => ({ default: m.CaptainRegistrationsPage })));
+const CaptainNotificationsPage = lazy(() => import('./pages/CaptainNotifications').then((m) => ({ default: m.CaptainNotificationsPage })));
 
 function AdminRouteFallback() {
   return (
@@ -70,6 +71,7 @@ export default function App() {
                     <Route path="/captains" element={<CaptainsPage />} />
                     <Route path="/wallet" element={<WalletPage />} />
                     <Route path="/captain-registrations" element={<CaptainRegistrationsPage />} />
+                    <Route path="/captain-notifications" element={<CaptainNotificationsPage />} />
                     <Route path="/orders" element={<OrdersPage />} />
                     <Route path="/packages" element={<PackagesPage />} />
                     <Route path="/subscription-requests" element={<SubscriptionRequestsPage />} />
