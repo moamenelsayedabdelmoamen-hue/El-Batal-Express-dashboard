@@ -29,6 +29,7 @@ export const DashboardLayout: React.FC = () => {
     if (pathname.includes('/send-order')) return 'إرسال طلب إلى كابتن التوصيل';
     if (pathname.includes('/shifts')) return 'إدارة شفتات وساعات عمل الكباتن';
     if (pathname.includes('/merchants') || pathname.includes('/restaurants')) return 'إدارة التجار';
+    if (pathname.includes('/wallet')) return 'محافظ الكباتن';
     if (pathname.includes('/captains')) return 'إدارة الكباتن';
     if (pathname.includes('/orders')) return 'إدارة الطلبات';
     if (pathname.includes('/packages')) return 'إدارة الباقات وإعدادات فودافون كاش';

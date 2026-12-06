@@ -15,6 +15,7 @@ import { TermsOfServicePage } from './pages/TermsOfService';
 // Keep public entry pages in the initial bundle; load admin-only screens on demand.
 const DashboardPage = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.DashboardPage })));
 const RestaurantsPage = lazy(() => import('./pages/Restaurants').then((m) => ({ default: m.RestaurantsPage })));
+const WalletPage = lazy(() => import('./pages/Wallet').then((m) => ({ default: m.WalletPage })));
 const CaptainsPage = lazy(() => import('./pages/Captains').then((m) => ({ default: m.CaptainsPage })));
 const OrdersPage = lazy(() => import('./pages/Orders').then((m) => ({ default: m.OrdersPage })));
 const SubscriptionsPage = lazy(() => import('./pages/Subscriptions').then((m) => ({ default: m.SubscriptionsPage })));
@@ -67,6 +68,7 @@ export default function App() {
                     <Route path="/restaurants" element={<Navigate to="/merchants" replace />} />
                     <Route path="/restaurants/:restaurantId/orders" element={<OrdersPage />} />
                     <Route path="/captains" element={<CaptainsPage />} />
+                    <Route path="/wallet" element={<WalletPage />} />
                     <Route path="/captain-registrations" element={<CaptainRegistrationsPage />} />
                     <Route path="/orders" element={<OrdersPage />} />
                     <Route path="/packages" element={<PackagesPage />} />
