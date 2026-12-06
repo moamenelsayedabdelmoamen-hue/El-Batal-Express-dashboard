@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FileText } from 'lucide-react';
 import { PublicLayout } from '../components/public/PublicLayout';
+import { PageSEO } from '../components/public/PageSEO';
 import {
   PublicLang,
   SITE_CONFIG,
@@ -85,6 +86,7 @@ export const TermsOfServicePage: React.FC = () => {
 
   return (
     <PublicLayout lang={lang} onToggleLang={handleToggleLang}>
+      <PageSEO title={isAr ? 'شروط الاستخدام | البطل إكسبريس' : 'Terms of Service | El Batal Express'} description={isAr ? 'اطّلع على شروط وأحكام استخدام منصة البطل إكسبريس وتطبيقات التاجر والكابتن ولوحة الإدارة.' : 'Review the terms governing use of El Batal Express, including the merchant app, captain app, and administration dashboard.'} path="/terms-of-service" lang={lang} />
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-10">
         <header className="space-y-4 pb-8 border-b border-zinc-800/80">
           <div className="flex items-center gap-2 text-xs font-semibold text-amber-400">
