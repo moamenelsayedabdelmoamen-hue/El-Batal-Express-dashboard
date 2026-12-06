@@ -37,6 +37,16 @@ jobs:
       - name: Build dashboard
         run: npm run build
 
+      - name: Ensure SEO files are included in Hosting output
+        run: |
+          cp public/sitemap.xml dist/sitemap.xml
+          cp public/robots.txt dist/robots.txt
+          cp public/googled961513c024a8a48.html dist/googled961513c024a8a48.html
+          test -s dist/sitemap.xml
+          test -s dist/robots.txt
+          test -s dist/googled961513c024a8a48.html
+          echo "Verified sitemap.xml, robots.txt, and Google verification file in dist/"
+
       - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
