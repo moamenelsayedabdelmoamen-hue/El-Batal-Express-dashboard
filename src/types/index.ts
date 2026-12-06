@@ -195,6 +195,8 @@ export interface Order {
   dispatchStatus?: string;
   receiptImageUrl?: string;
   receiptImagePath?: string;
+  /** Original delivery service fee entered by the merchant, kept as display text. */
+  serviceFee?: string;
   subtotal: number;
   deliveryFee: number;
   total: number;
