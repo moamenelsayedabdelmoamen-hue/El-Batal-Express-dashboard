@@ -621,6 +621,7 @@ export const sendCaptainPushNotification = onCall(
             notificationId: notificationRef.id,
             title,
             body,
+            ...(imageUrl ? {imageUrl} : {}),
             sentAt: String(Date.now()),
           },
           android: {
