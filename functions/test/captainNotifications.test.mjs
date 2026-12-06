@@ -28,3 +28,12 @@ test("captain push sender uses bounded FCM batches and stores aggregate results"
   assert.match(source, /successCount/);
   assert.match(source, /failureCount/);
 });
+
+
+test("captain push sender validates and attaches optional Firebase Storage image", () => {
+  assert.match(source, /const imageUrl = readString\(payload, "imageUrl"\)\.trim\(\)/);
+  assert.match(source, /firebasestorage\.googleapis\.com/);
+  assert.match(source, /captain_notifications\\//);
+  assert.match(source, /notification: \{title, body, \.\.\.\(imageUrl \? \{imageUrl\} : \{\}\)\}/);
+  assert.match(source, /hasImage: Boolean\(imageUrl\)/);
+});

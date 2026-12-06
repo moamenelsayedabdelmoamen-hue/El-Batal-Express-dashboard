@@ -54,6 +54,15 @@ service firebase.storage {
         && request.resource.contentType.matches('image/(jpeg|jpg|png|webp)');
     }
 
+    function isValidImageUploadForNotification() {
+      return request.resource == null || (
+        request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|jpg|png|webp)')
+      );
+    }
+
+
     function isAssignedCaptainOfOrder(orderData) {
       return isAuthenticated() && (
         ('captainId' in orderData && orderData.captainId == request.auth.uid) ||
@@ -309,6 +318,13 @@ service firebase.storage {
         && request.auth.uid == merchantId
         && isValidImageUpload();
       allow delete: if isAdmin();
+    }
+
+    // Admin-uploaded images used in captain push notifications.
+    // Download-token URLs are passed to FCM so Android can fetch the image without
+    // granting broad unauthenticated Storage reads.
+    match /captain_notifications/{allFiles=**} {
+      allow read, write: if isAdmin() && isValidImageUploadForNotification();
     }
 
     // 5. Default zero-trust deny for all other paths

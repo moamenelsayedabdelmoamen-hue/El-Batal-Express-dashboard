@@ -538,6 +538,27 @@ export const sendCaptainPushNotification = onCall(
       const title = readString(payload, "title").trim();
       const body = readString(payload, "body").trim();
       const captainId = readString(payload, "captainId").trim();
+      const imageUrl = readString(payload, "imageUrl").trim();
+
+      if (imageUrl) {
+        if (imageUrl.length > 2048) {
+          throw new HttpsError("invalid-argument", "رابط صورة الإشعار غير صالح.");
+        }
+        try {
+          const parsedImageUrl = new URL(imageUrl);
+          const bucketName = getStorage().bucket().name;
+          const decodedPath = decodeURIComponent(parsedImageUrl.pathname);
+          if (
+            parsedImageUrl.hostname !== "firebasestorage.googleapis.com" ||
+            !decodedPath.startsWith(`/v0/b/${bucketName}/o/captain_notifications/`) ||
+            !parsedImageUrl.searchParams.has("token")
+          ) {
+            throw new Error("Untrusted notification image URL");
+          }
+        } catch {
+          throw new HttpsError("invalid-argument", "يجب اختيار صورة مرفوعة إلى مساحة صور إشعارات البطل إكسبريس.");
+        }
+      }
 
       if (!["all", "online", "single"].includes(audience)) {
         throw new HttpsError("invalid-argument", "نوع المستلمين غير صحيح.");
@@ -594,17 +615,18 @@ export const sendCaptainPushNotification = onCall(
         const chunk = recipients.slice(offset, offset + 500);
         const messages = chunk.map((recipient) => ({
           token: recipient.token,
-          notification: {title, body},
+          notification: {title, body, ...(imageUrl ? {imageUrl} : {})},
           data: {
             type: "admin_notification",
             notificationId: notificationRef.id,
             title,
             body,
+            ...(imageUrl ? {imageUrl} : {}),
             sentAt: String(Date.now()),
           },
           android: {
             priority: "high" as const,
-            notification: {sound: "default"},
+            notification: {sound: "default", ...(imageUrl ? {imageUrl} : {})},
           },
         }));
         const batchResponse = await messaging.sendEach(messages);
@@ -615,6 +637,7 @@ export const sendCaptainPushNotification = onCall(
       await notificationRef.set({
         title,
         body,
+        hasImage: Boolean(imageUrl),
         audience,
         captainId: audience === "single" ? captainId : null,
         eligibleCaptainCount: eligible.length,
