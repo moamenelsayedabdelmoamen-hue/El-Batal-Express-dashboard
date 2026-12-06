@@ -2,6 +2,7 @@ import {initializeApp} from "firebase-admin/app";
 import {createHash, randomInt} from "node:crypto";
 import {getFirestore, FieldValue, GeoPoint} from "firebase-admin/firestore";
 import {getStorage} from "firebase-admin/storage";
+import {getMessaging} from "firebase-admin/messaging";
 import {setGlobalOptions} from "firebase-functions";
 import * as logger from "firebase-functions/logger";
 import {
@@ -518,6 +519,140 @@ async function requireAdminUid(
     throw mapError(err);
   }
 }
+
+/**
+ * Admin-only push notification sender for approved captains.
+ * FCM tokens remain server-side; the client can only request a validated audience.
+ */
+export const sendCaptainPushNotification = onCall(
+  {region: "us-central1", timeoutSeconds: 120},
+  async (request) => {
+    try {
+      await requireAdminUid(
+        request.auth?.uid,
+        (request.auth?.token ?? {}) as Record<string, unknown>
+      );
+
+      const payload = (request.data ?? {}) as Record<string, unknown>;
+      const audience = readString(payload, "audience").trim().toLowerCase();
+      const title = readString(payload, "title").trim();
+      const body = readString(payload, "body").trim();
+      const captainId = readString(payload, "captainId").trim();
+
+      if (!["all", "online", "single"].includes(audience)) {
+        throw new HttpsError("invalid-argument", "نوع المستلمين غير صحيح.");
+      }
+      if (title.length < 2 || title.length > 80) {
+        throw new HttpsError("invalid-argument", "عنوان الإشعار يجب أن يكون بين حرفين و80 حرفاً.");
+      }
+      if (body.length < 2 || body.length > 500) {
+        throw new HttpsError("invalid-argument", "نص الإشعار يجب أن يكون بين حرفين و500 حرف.");
+      }
+      if (audience === "single" && (!captainId || captainId.includes("/") || captainId.length > 128)) {
+        throw new HttpsError("invalid-argument", "يرجى اختيار كابتن صحيح.");
+      }
+
+      const db = getFirestore();
+      const captainCollection = db.collection("captains");
+      const captainDocs = audience === "single"
+        ? [await captainCollection.doc(captainId).get()]
+        : (await captainCollection.get()).docs;
+
+      const eligible = captainDocs.filter((doc) => {
+        if (!doc.exists) return false;
+        const data = (doc.data() ?? {}) as Record<string, unknown>;
+        if (resolveCaptainAccountStatus(data) !== "approved") return false;
+        if (audience === "online" && data.isOnline !== true) return false;
+        return true;
+      });
+
+      const recipients = eligible
+        .map((doc) => {
+          const data = (doc.data() ?? {}) as Record<string, unknown>;
+          return {
+            captainId: doc.id,
+            token: readString(data, "fcmToken", "pushToken").trim(),
+          };
+        })
+        .filter((recipient) => recipient.token.length > 0);
+
+      const skippedNoTokenCount = eligible.length - recipients.length;
+      if (recipients.length === 0) {
+        throw new HttpsError(
+          "failed-precondition",
+          "لا يوجد كباتن معتمدون لديهم رمز إشعارات صالح ضمن الاختيار الحالي."
+        );
+      }
+
+      const notificationRef = db.collection("captain_notification_logs").doc();
+      let successCount = 0;
+      let failureCount = 0;
+      const messaging = getMessaging();
+
+      // FCM accepts at most 500 messages per sendEach call.
+      for (let offset = 0; offset < recipients.length; offset += 500) {
+        const chunk = recipients.slice(offset, offset + 500);
+        const messages = chunk.map((recipient) => ({
+          token: recipient.token,
+          notification: {title, body},
+          data: {
+            type: "admin_notification",
+            notificationId: notificationRef.id,
+            title,
+            body,
+            sentAt: String(Date.now()),
+          },
+          android: {
+            priority: "high" as const,
+            notification: {sound: "default"},
+          },
+        }));
+        const batchResponse = await messaging.sendEach(messages);
+        successCount += batchResponse.successCount;
+        failureCount += batchResponse.failureCount;
+      }
+
+      await notificationRef.set({
+        title,
+        body,
+        audience,
+        captainId: audience === "single" ? captainId : null,
+        eligibleCaptainCount: eligible.length,
+        recipientCount: recipients.length,
+        skippedNoTokenCount,
+        successCount,
+        failureCount,
+        sentBy: request.auth?.uid ?? null,
+        createdAt: FieldValue.serverTimestamp(),
+        status: failureCount === 0 ? "sent" : successCount > 0 ? "partially_sent" : "failed",
+      });
+
+      logger.info("Captain push notification processed", {
+        notificationId: notificationRef.id,
+        audience,
+        recipientCount: recipients.length,
+        successCount,
+        failureCount,
+        skippedNoTokenCount,
+      });
+
+      return {
+        success: successCount > 0,
+        notificationId: notificationRef.id,
+        recipientCount: recipients.length,
+        successCount,
+        failureCount,
+        skippedNoTokenCount,
+      };
+    } catch (err) {
+      if (err instanceof HttpsError) throw err;
+      logger.error("Captain push notification failed", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      throw new HttpsError("internal", "تعذر إرسال الإشعارات حالياً. يرجى المحاولة مرة أخرى.");
+    }
+  }
+);
 
 function requireOrderId(raw: unknown): string {
   if (typeof raw !== "string") {
