@@ -678,7 +678,6 @@ export class OrderServerService {
       }
 
       const order = orderSnap.data() ?? {};
-      const captain = captainSnap.data() ?? {};
       const assignedUid = extractOrderCaptainUid(order);
       if (!assignedUid || assignedUid !== uid) {
         throw new DomainHttpsError(
