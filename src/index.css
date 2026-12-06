@@ -1,55 +1,114 @@
 @import "tailwindcss";
 
-/* Light palette for the existing dashboard. The default dark design is unchanged. */
+/*
+ * El-Batal Express dashboard theme overrides.
+ * Dark mode remains the original design; light mode explicitly recolors
+ * the dashboard's custom dark surfaces and their text.
+ */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
 :root[data-theme="light"] body {
   background: #f4f6fa;
   color: #18181b;
-  color-scheme: light;
 }
+
 :root[data-theme="light"] .min-h-screen.bg-\[\#090b10\] {
   background: #f4f6fa !important;
   color: #18181b !important;
 }
+
+/* Shared dark Tailwind surfaces used across dashboard pages. */
 :root[data-theme="light"] [class*="bg-[#0d1017]"],
 :root[data-theme="light"] [class*="bg-[#090b10]"],
+:root[data-theme="light"] [class*="bg-[#11141c]"],
 :root[data-theme="light"] [class*="bg-zinc-950"],
 :root[data-theme="light"] [class*="bg-zinc-900"],
 :root[data-theme="light"] [class*="bg-zinc-800"] {
   background-color: #ffffff !important;
 }
+
 :root[data-theme="light"] [class*="text-zinc-100"],
 :root[data-theme="light"] [class*="text-zinc-200"],
 :root[data-theme="light"] [class*="text-zinc-300"] {
   color: #27272a !important;
 }
+
 :root[data-theme="light"] [class*="text-zinc-400"],
 :root[data-theme="light"] [class*="text-zinc-500"] {
   color: #71717a !important;
 }
+
 :root[data-theme="light"] [class*="border-zinc-800"],
 :root[data-theme="light"] [class*="border-zinc-700"],
 :root[data-theme="light"] [class*="border-zinc-900"] {
   border-color: #e4e4e7 !important;
 }
+
 :root[data-theme="light"] [class*="hover:bg-zinc-800"]:hover,
 :root[data-theme="light"] [class*="hover:bg-zinc-900"]:hover {
   background-color: #f1f5f9 !important;
 }
+
+/* Header, navigation and account panel. */
 :root[data-theme="light"] header.sticky {
-  background-color: rgb(255 255 255 / 92%) !important;
+  background-color: rgb(255 255 255 / 94%) !important;
   border-color: #e4e4e7 !important;
 }
+
 :root[data-theme="light"] aside {
   background-color: #ffffff !important;
   border-color: #e4e4e7 !important;
 }
+
 :root[data-theme="light"] aside > div:last-child {
   background-color: #f8fafc !important;
 }
+
+/* Dashboard welcome panel and custom dark metric cards use CSS gradients,
+   so changing background-color alone is not sufficient. */
+:root[data-theme="light"] main [class*="from-[#141824]"],
+:root[data-theme="light"] main [class*="from-[#121622]"],
+:root[data-theme="light"] main [class*="to-[#12141c]"],
+:root[data-theme="light"] main [class*="to-[#0c0e14]"] {
+  background-image: none !important;
+  background-color: #ffffff !important;
+}
+
+/* Ensure the three spotlight cards and the secondary metrics strip are light. */
+:root[data-theme="light"] #metric-daily-order-volume,
+:root[data-theme="light"] #metric-active-captains,
+:root[data-theme="light"] #metric-monthly-revenue,
+:root[data-theme="light"] #metrics-secondary-quick-bar {
+  background-image: none !important;
+  background-color: #ffffff !important;
+  box-shadow: 0 8px 24px rgb(15 23 42 / 6%) !important;
+}
+
+:root[data-theme="light"] #metrics-daily-order-volume,
+:root[data-theme="light"] #metrics-active-captains,
+:root[data-theme="light"] #metrics-monthly-revenue {
+  color: #18181b !important;
+}
+
+:root[data-theme="light"] main [class*="text-white"] {
+  color: #18181b !important;
+}
+
+/* Keep controls readable in light mode. */
 :root[data-theme="light"] input,
 :root[data-theme="light"] textarea,
 :root[data-theme="light"] select {
-  background-color: #ffffff;
-  color: #18181b;
-  border-color: #d4d4d8;
+  background-color: #ffffff !important;
+  color: #18181b !important;
+  border-color: #d4d4d8 !important;
+}
+
+:root[data-theme="light"] table thead {
+  background-color: #f8fafc;
+}
+
+:root[data-theme="light"] table tbody tr:hover {
+  background-color: #f8fafc !important;
 }
