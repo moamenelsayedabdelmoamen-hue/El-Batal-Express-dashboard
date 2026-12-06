@@ -205,9 +205,9 @@ export const CaptainNotificationsPage: React.FC = () => {
         )}
         {result && (
           <div role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 space-y-2">
-            <div className="flex items-center gap-2 font-bold text-emerald-300">
-              <CheckCircle2 className="w-5 h-5" />
-              تم تسليم طلب الإرسال إلى Firebase
+            <div className={`flex items-center gap-2 font-bold ${result.success ? 'text-emerald-300' : 'text-rose-300'}`}>
+              {result.success ? <CheckCircle2 className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}
+              {result.success ? 'تم تسليم الإشعار إلى Firebase' : 'لم ينجح إرسال الإشعار إلى أي جهاز'}
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
               <div><div className="text-zinc-400 text-xs">المستهدفون</div><strong className="text-zinc-100">{result.recipientCount}</strong></div>
