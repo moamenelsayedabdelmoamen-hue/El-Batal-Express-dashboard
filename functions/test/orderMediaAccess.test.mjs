@@ -18,7 +18,7 @@ describe("merchant order image access", () => {
   it("only signs a receipt path recorded on an order owned by this merchant", () => {
     assert.match(source, /storagePath\.match/);
     assert.match(source, /receiptImagePath/);
-    assert.match(source, /const ownsOrder = \["merchantId", "restaurantId", "storeId", "vendorId", "ownerId"\]/);
+    assert.match(source, /const ownsOrder = \[\s*"merchantId",\s*"userId",\s*"restaurantId",\s*"storeId",\s*"vendorId",\s*"ownerId",?\s*\]/);
     assert.match(source, /const recordedReceipt = \[/);
     assert.match(source, /authorized = ownsOrder && recordedReceipt/);
   });
