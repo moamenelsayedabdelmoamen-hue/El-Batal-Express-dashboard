@@ -629,6 +629,18 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Admin-only permanent audit trail for captain push notifications.
+    // Delivery details are stored separately so large broadcasts do not exceed document limits.
+    match /captain_notification_logs/{notificationId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+
+      match /recipients/{recipientId} {
+        allow get, list: if isAdmin();
+        allow create, update, delete: if false;
+      }
+    }
+
     match /operation_logs/{logId} {
       allow read: if isAdmin();
       allow write: if false;

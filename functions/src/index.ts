@@ -608,9 +608,27 @@ export const sendCaptainPushNotification = onCall(
       const notificationRef = db.collection("captain_notification_logs").doc();
       let successCount = 0;
       let failureCount = 0;
+      const recipientIds = new Set(recipients.map((recipient) => recipient.captainId));
+      const deliveryResults: Array<{
+        captainId: string;
+        captainName: string;
+        status: "sent" | "failed" | "skipped_no_token";
+        errorCode: string | null;
+      }> = eligible
+        .filter((captainDoc) => !recipientIds.has(captainDoc.id))
+        .map((captainDoc) => {
+          const data = (captainDoc.data() ?? {}) as Record<string, unknown>;
+          return {
+            captainId: captainDoc.id,
+            captainName: readString(data, "fullName", "name", "displayName") || "كابتن بدون اسم",
+            status: "skipped_no_token",
+            errorCode: "missing_fcm_token",
+          };
+        });
       const messaging = getMessaging();
 
-      // FCM accepts at most 500 messages per sendEach call.
+      // FCM accepts at most 500 messages per sendEach call. Keep per-captain
+      // outcomes (never tokens) so administrators can inspect delivery history.
       for (let offset = 0; offset < recipients.length; offset += 500) {
         const chunk = recipients.slice(offset, offset + 500);
         const messages = chunk.map((recipient) => ({
@@ -632,11 +650,22 @@ export const sendCaptainPushNotification = onCall(
         const batchResponse = await messaging.sendEach(messages);
         successCount += batchResponse.successCount;
         failureCount += batchResponse.failureCount;
+        batchResponse.responses.forEach((sendResponse, index) => {
+          const recipient = chunk[index];
+          const captainData = eligible.find((doc) => doc.id === recipient.captainId)?.data() ?? {};
+          deliveryResults.push({
+            captainId: recipient.captainId,
+            captainName: readString(captainData as Record<string, unknown>, "fullName", "name", "displayName") || "كابتن بدون اسم",
+            status: sendResponse.success ? "sent" : "failed",
+            errorCode: sendResponse.success ? null : (sendResponse.error?.code ?? "unknown"),
+          });
+        });
       }
 
       await notificationRef.set({
         title,
         body,
+        imageUrl: imageUrl || null,
         hasImage: Boolean(imageUrl),
         audience,
         captainId: audience === "single" ? captainId : null,
@@ -647,8 +676,22 @@ export const sendCaptainPushNotification = onCall(
         failureCount,
         sentBy: request.auth?.uid ?? null,
         createdAt: FieldValue.serverTimestamp(),
-        status: failureCount === 0 ? "sent" : successCount > 0 ? "partially_sent" : "failed",
+        status: failureCount === 0 && skippedNoTokenCount === 0 ? "sent" : successCount > 0 ? "partially_sent" : "failed",
       });
+
+      // Keep delivery details in a subcollection to avoid the Firestore 1 MiB
+      // document limit when an announcement targets many captains.
+      for (let offset = 0; offset < deliveryResults.length; offset += 450) {
+        const batch = db.batch();
+        const chunk = deliveryResults.slice(offset, offset + 450);
+        for (const delivery of chunk) {
+          batch.set(notificationRef.collection("recipients").doc(delivery.captainId), {
+            ...delivery,
+            recordedAt: FieldValue.serverTimestamp(),
+          });
+        }
+        await batch.commit();
+      }
 
       logger.info("Captain push notification processed", {
         notificationId: notificationRef.id,
