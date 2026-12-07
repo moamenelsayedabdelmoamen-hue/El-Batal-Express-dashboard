@@ -608,12 +608,23 @@ export const sendCaptainPushNotification = onCall(
       const notificationRef = db.collection("captain_notification_logs").doc();
       let successCount = 0;
       let failureCount = 0;
+      const recipientIds = new Set(recipients.map((recipient) => recipient.captainId));
       const deliveryResults: Array<{
         captainId: string;
         captainName: string;
-        status: "sent" | "failed";
+        status: "sent" | "failed" | "skipped_no_token";
         errorCode: string | null;
-      }> = [];
+      }> = eligible
+        .filter((captainDoc) => !recipientIds.has(captainDoc.id))
+        .map((captainDoc) => {
+          const data = (captainDoc.data() ?? {}) as Record<string, unknown>;
+          return {
+            captainId: captainDoc.id,
+            captainName: readString(data, "fullName", "name", "displayName") || "كابتن بدون اسم",
+            status: "skipped_no_token",
+            errorCode: "missing_fcm_token",
+          };
+        });
       const messaging = getMessaging();
 
       // FCM accepts at most 500 messages per sendEach call. Keep per-captain
@@ -665,7 +676,7 @@ export const sendCaptainPushNotification = onCall(
         failureCount,
         sentBy: request.auth?.uid ?? null,
         createdAt: FieldValue.serverTimestamp(),
-        status: failureCount === 0 ? "sent" : successCount > 0 ? "partially_sent" : "failed",
+        status: failureCount === 0 && skippedNoTokenCount === 0 ? "sent" : successCount > 0 ? "partially_sent" : "failed",
       });
 
       // Keep delivery details in a subcollection to avoid the Firestore 1 MiB
