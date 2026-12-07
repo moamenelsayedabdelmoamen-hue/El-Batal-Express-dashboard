@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { collection, getDocs } from 'firebase/firestore';
+import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
 import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
 import { httpsCallable } from 'firebase/functions';
-import { BellRing, Send, Users, UserCheck, Wifi, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
+import { BellRing, Send, Users, UserCheck, Wifi, Loader2, CheckCircle2, AlertCircle, History, Search, Eye, RotateCcw, X, Image as ImageIcon } from 'lucide-react';
 import { db, functions, isFirebaseConfigured, storage } from '../firebase/config';
 
 type Audience = 'all' | 'online' | 'single';
@@ -20,6 +20,28 @@ interface SendResult {
   failureCount: number;
   skippedNoTokenCount: number;
 }
+interface NotificationLog {
+  id: string;
+  title: string;
+  body: string;
+  imageUrl?: string | null;
+  audience: Audience;
+  captainId?: string | null;
+  recipientCount: number;
+  eligibleCaptainCount: number;
+  successCount: number;
+  failureCount: number;
+  skippedNoTokenCount: number;
+  sentBy?: string | null;
+  status: 'sent' | 'partially_sent' | 'failed';
+  createdAt?: { toDate: () => Date } | Date | null;
+}
+interface DeliveryLog {
+  captainId: string;
+  captainName: string;
+  status: 'sent' | 'failed';
+  errorCode?: string | null;
+}
 
 export const CaptainNotificationsPage: React.FC = () => {
   const [audience, setAudience] = useState<Audience>('all');
@@ -33,6 +55,14 @@ export const CaptainNotificationsPage: React.FC = () => {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<SendResult | null>(null);
+  const [history, setHistory] = useState<NotificationLog[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState('');
+  const [historySearch, setHistorySearch] = useState('');
+  const [historyStatus, setHistoryStatus] = useState('all');
+  const [selectedLog, setSelectedLog] = useState<NotificationLog | null>(null);
+  const [deliveryLogs, setDeliveryLogs] = useState<DeliveryLog[]>([]);
+  const [detailsLoading, setDetailsLoading] = useState(false);
 
   useEffect(() => {
     if (!imagePreview) return;
@@ -70,6 +100,74 @@ export const CaptainNotificationsPage: React.FC = () => {
     () => captains.find((captain) => captain.id === captainId),
     [captains, captainId]
   );
+
+  useEffect(() => {
+    let active = true;
+    const loadHistory = async () => {
+      setHistoryLoading(true);
+      setHistoryError('');
+      try {
+        const logsQuery = query(
+          collection(db, 'captain_notification_logs'),
+          orderBy('createdAt', 'desc'),
+          limit(100)
+        );
+        const snapshot = await getDocs(logsQuery);
+        if (!active) return;
+        setHistory(snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as NotificationLog)));
+      } catch (loadError) {
+        console.error('Failed to load captain notification history:', loadError);
+        if (active) setHistoryError('تعذر تحميل سجل الإشعارات. تحقق من صلاحيات حساب الإدارة.');
+      } finally {
+        if (active) setHistoryLoading(false);
+      }
+    };
+    loadHistory();
+    return () => { active = false; };
+  }, [result?.notificationId]);
+
+  const openLogDetails = async (log: NotificationLog) => {
+    setSelectedLog(log);
+    setDeliveryLogs([]);
+    setDetailsLoading(true);
+    try {
+      const snapshot = await getDocs(collection(db, 'captain_notification_logs', log.id, 'recipients'));
+      setDeliveryLogs(snapshot.docs.map((item) => item.data() as DeliveryLog)
+        .sort((a, b) => a.captainName.localeCompare(b.captainName, 'ar')));
+    } catch (detailsError) {
+      console.error('Failed to load notification recipient details:', detailsError);
+      setHistoryError('تعذر تحميل تفاصيل المستلمين.');
+    } finally {
+      setDetailsLoading(false);
+    }
+  };
+
+  const resendLog = (log: NotificationLog) => {
+    setTitle(log.title);
+    setBody(log.body);
+    setAudience(log.audience);
+    setCaptainId(log.captainId || '');
+    setResult(null);
+    setError('');
+    setSelectedLog(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const filteredHistory = history.filter((log) => {
+    const matchesStatus = historyStatus === 'all' || log.status === historyStatus;
+    const searchText = historySearch.trim().toLocaleLowerCase('ar');
+    const matchesSearch = !searchText || `${log.title} ${log.body}`.toLocaleLowerCase('ar').includes(searchText);
+    return matchesStatus && matchesSearch;
+  });
+
+  const formatLogDate = (value: NotificationLog['createdAt']) => {
+    if (!value) return '—';
+    const date = value instanceof Date ? value : typeof value === 'object' && 'toDate' in value ? value.toDate() : null;
+    return date ? new Intl.DateTimeFormat('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }).format(date) : '—';
+  };
+
+  const statusLabel = (status: NotificationLog['status']) => status === 'sent'
+    ? 'تم الإرسال' : status === 'partially_sent' ? 'إرسال جزئي' : 'فشل الإرسال';
 
   const canSend = isFirebaseConfigured &&
     title.trim().length >= 2 &&
@@ -299,6 +397,123 @@ export const CaptainNotificationsPage: React.FC = () => {
           </button>
         </div>
       </form>
+
+      <section className="space-y-4 rounded-2xl border border-zinc-800 bg-[#0d1017] p-4 sm:p-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="mb-2 flex items-center gap-2 text-amber-400">
+              <History className="h-5 w-5" />
+              <span className="text-sm font-bold">الأرشيف الإداري</span>
+            </div>
+            <h2 className="text-xl font-black text-zinc-100">سجل الإشعارات المرسلة</h2>
+            <p className="mt-1 text-xs text-zinc-500">آخر 100 عملية إرسال محفوظة بشكل دائم، حتى بعد حذف الإشعار من هاتف الكابتن.</p>
+          </div>
+          <div className="rounded-xl bg-zinc-900 px-4 py-2 text-sm text-zinc-300">
+            إجمالي السجلات: <strong className="text-amber-400">{history.length}</strong>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_190px]">
+          <div className="relative">
+            <Search className="absolute right-3 top-3 h-4 w-4 text-zinc-500" />
+            <input value={historySearch} onChange={(event) => setHistorySearch(event.target.value)}
+              placeholder="ابحث بعنوان الإشعار أو محتواه..."
+              className="w-full rounded-xl border border-zinc-700 bg-zinc-900 py-3 pr-10 pl-3 text-sm text-zinc-100 outline-none focus:border-amber-500" />
+          </div>
+          <select value={historyStatus} onChange={(event) => setHistoryStatus(event.target.value)}
+            className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-3 text-sm text-zinc-100 outline-none focus:border-amber-500">
+            <option value="all">كل الحالات</option>
+            <option value="sent">تم الإرسال</option>
+            <option value="partially_sent">إرسال جزئي</option>
+            <option value="failed">فشل الإرسال</option>
+          </select>
+        </div>
+
+        {historyError && <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300">{historyError}</div>}
+        {historyLoading ? (
+          <div className="flex items-center justify-center gap-2 py-10 text-sm text-zinc-400"><Loader2 className="h-5 w-5 animate-spin" /> جاري تحميل السجل...</div>
+        ) : filteredHistory.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-zinc-700 py-10 text-center text-sm text-zinc-500">
+            لا توجد إشعارات مطابقة لبحثك.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {filteredHistory.map((log) => (
+              <article key={log.id} className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-bold text-zinc-100">{log.title}</h3>
+                      <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${log.status === 'sent' ? 'bg-emerald-500/10 text-emerald-300' : log.status === 'failed' ? 'bg-rose-500/10 text-rose-300' : 'bg-amber-500/10 text-amber-300'}`}>{statusLabel(log.status)}</span>
+                    </div>
+                    <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-zinc-400">{log.body}</p>
+                    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-zinc-500">
+                      <span>{formatLogDate(log.createdAt)}</span>
+                      <span>المستهدفون: {log.recipientCount ?? 0}</span>
+                      <span className="text-emerald-400">نجح: {log.successCount ?? 0}</span>
+                      <span className="text-rose-400">فشل: {log.failureCount ?? 0}</span>
+                      <span>بدون رمز: {log.skippedNoTokenCount ?? 0}</span>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    <button type="button" onClick={() => openLogDetails(log)}
+                      className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 px-3 py-2 text-xs font-bold text-zinc-200 hover:border-amber-500">
+                      <Eye className="h-4 w-4" /> التفاصيل
+                    </button>
+                    <button type="button" onClick={() => resendLog(log)}
+                      className="inline-flex items-center gap-2 rounded-lg border border-amber-500/40 px-3 py-2 text-xs font-bold text-amber-300 hover:bg-amber-500/10">
+                      <RotateCcw className="h-4 w-4" /> إعادة التجهيز
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {selectedLog && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-3 sm:p-6" role="dialog" aria-modal="true" aria-label="تفاصيل الإشعار">
+          <div className="max-h-[90vh] w-full max-w-3xl overflow-hidden rounded-2xl border border-zinc-700 bg-[#0d1017] shadow-2xl">
+            <div className="flex items-start justify-between border-b border-zinc-800 p-4 sm:p-5">
+              <div>
+                <h2 className="font-black text-zinc-100">تفاصيل الإشعار</h2>
+                <p className="mt-1 text-xs text-zinc-500">{formatLogDate(selectedLog.createdAt)}</p>
+              </div>
+              <button type="button" onClick={() => setSelectedLog(null)} aria-label="إغلاق" className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-800"><X className="h-5 w-5" /></button>
+            </div>
+            <div className="max-h-[calc(90vh-80px)] space-y-4 overflow-y-auto p-4 sm:p-5">
+              <div className="rounded-xl bg-zinc-900 p-4">
+                <h3 className="font-bold text-zinc-100">{selectedLog.title}</h3>
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-zinc-300">{selectedLog.body}</p>
+                {selectedLog.imageUrl && <a href={selectedLog.imageUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-2 text-xs text-amber-300"><ImageIcon className="h-4 w-4" /> عرض صورة الإشعار</a>}
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-lg bg-zinc-900 p-3"><div className="text-xs text-zinc-500">المستهدفون</div><strong>{selectedLog.recipientCount}</strong></div>
+                <div className="rounded-lg bg-zinc-900 p-3"><div className="text-xs text-zinc-500">نجح</div><strong className="text-emerald-300">{selectedLog.successCount}</strong></div>
+                <div className="rounded-lg bg-zinc-900 p-3"><div className="text-xs text-zinc-500">فشل</div><strong className="text-rose-300">{selectedLog.failureCount}</strong></div>
+                <div className="rounded-lg bg-zinc-900 p-3"><div className="text-xs text-zinc-500">بدون رمز</div><strong>{selectedLog.skippedNoTokenCount}</strong></div>
+              </div>
+              <div>
+                <h3 className="mb-3 font-bold text-zinc-100">نتيجة الإرسال لكل كابتن</h3>
+                {detailsLoading ? <div className="py-6 text-center text-sm text-zinc-400"><Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin" /> جاري تحميل التفاصيل...</div> : deliveryLogs.length === 0 ? (
+                  <p className="rounded-lg bg-zinc-900 p-4 text-sm text-zinc-500">لا تتوفر تفاصيل فردية لهذه العملية القديمة أو لم يتم تسجيل مستلمين.</p>
+                ) : (
+                  <div className="max-h-72 overflow-y-auto rounded-xl border border-zinc-800">
+                    {deliveryLogs.map((delivery) => (
+                      <div key={delivery.captainId} className="flex items-center justify-between gap-3 border-b border-zinc-800 px-3 py-3 last:border-0">
+                        <div className="min-w-0"><div className="truncate text-sm font-semibold text-zinc-200">{delivery.captainName}</div><div className="text-[11px] text-zinc-500">{delivery.captainId}</div>{delivery.errorCode && <div className="mt-1 text-[11px] text-rose-400">{delivery.errorCode}</div>}</div>
+                        <span className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-bold ${delivery.status === 'sent' ? 'bg-emerald-500/10 text-emerald-300' : 'bg-rose-500/10 text-rose-300'}`}>{delivery.status === 'sent' ? 'نجح' : 'فشل'}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="flex justify-end"><button type="button" onClick={() => resendLog(selectedLog)} className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-bold text-zinc-950"><RotateCcw className="h-4 w-4" /> إعادة تجهيز الإشعار</button></div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
