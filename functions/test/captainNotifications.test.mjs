@@ -37,3 +37,13 @@ test("captain push sender validates and attaches optional Firebase Storage image
   assert.match(source, /notification: \{title, body, \.\.\.\(imageUrl \? \{imageUrl\} : \{\}\)\}/);
   assert.match(source, /hasImage: Boolean\(imageUrl\)/);
 });
+
+
+test("captain push sender stores per-captain outcomes without exposing FCM tokens", () => {
+  assert.match(source, /deliveryResults: Array/);
+  assert.match(source, /status: sendResponse\.success \? "sent" : "failed"/);
+  assert.match(source, /notificationRef\.collection\("recipients"\)/);
+  assert.match(source, /errorCode: sendResponse\.success \? null/);
+  assert.match(source, /captainName/);
+  assert.doesNotMatch(source, /token: recipient\.token,\s*recordedAt/);
+});
