@@ -39,7 +39,7 @@ interface NotificationLog {
 interface DeliveryLog {
   captainId: string;
   captainName: string;
-  status: 'sent' | 'failed';
+  status: 'sent' | 'failed' | 'skipped_no_token';
   errorCode?: string | null;
 }
 
@@ -503,7 +503,7 @@ export const CaptainNotificationsPage: React.FC = () => {
                     {deliveryLogs.map((delivery) => (
                       <div key={delivery.captainId} className="flex items-center justify-between gap-3 border-b border-zinc-800 px-3 py-3 last:border-0">
                         <div className="min-w-0"><div className="truncate text-sm font-semibold text-zinc-200">{delivery.captainName}</div><div className="text-[11px] text-zinc-500">{delivery.captainId}</div>{delivery.errorCode && <div className="mt-1 text-[11px] text-rose-400">{delivery.errorCode}</div>}</div>
-                        <span className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-bold ${delivery.status === 'sent' ? 'bg-emerald-500/10 text-emerald-300' : 'bg-rose-500/10 text-rose-300'}`}>{delivery.status === 'sent' ? 'نجح' : 'فشل'}</span>
+                        <span className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-bold ${delivery.status === 'sent' ? 'bg-emerald-500/10 text-emerald-300' : delivery.status === 'failed' ? 'bg-rose-500/10 text-rose-300' : 'bg-amber-500/10 text-amber-300'}`}>{delivery.status === 'sent' ? 'نجح' : delivery.status === 'failed' ? 'فشل' : 'تم التخطي — لا يوجد رمز'}</span>
                       </div>
                     ))}
                   </div>
