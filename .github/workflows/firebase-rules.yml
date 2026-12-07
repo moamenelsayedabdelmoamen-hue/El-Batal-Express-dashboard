@@ -41,3 +41,13 @@ jobs:
           # The repository root is ESM; run the existing CommonJS test from a .cjs copy.
           cp security_rules.test.js security_rules.test.cjs
           firebase emulators:exec --only firestore,storage --project el-batal-express-956ae "node --test security_rules.test.cjs"
+
+      # Deploy only after the security emulator tests pass on the protected main branch.
+      - name: Authenticate to Google Cloud
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_EL_BATAL_EXPRESS_956AE }}
+      - name: Deploy Firestore security rules
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: firebase deploy --only firestore:rules --project el-batal-express-956ae
