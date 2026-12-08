@@ -598,14 +598,37 @@ export const sendCaptainPushNotification = onCall(
         .filter((recipient) => recipient.token.length > 0);
 
       const skippedNoTokenCount = eligible.length - recipients.length;
-      if (recipients.length === 0) {
+      if (eligible.length === 0) {
         throw new HttpsError(
           "failed-precondition",
-          "لا يوجد كباتن معتمدون لديهم رمز إشعارات صالح ضمن الاختيار الحالي."
+          "لا يوجد كباتن معتمدون ضمن الاختيار الحالي."
         );
       }
 
+      // One stable ID is shared by the audit log, every captain inbox item,
+      // and the FCM data payload. Inbox delivery does not depend on an FCM token.
       const notificationRef = db.collection("captain_notification_logs").doc();
+      let inboxRecipientCount = 0;
+      for (let offset = 0; offset < eligible.length; offset += 450) {
+        const batch = db.batch();
+        const chunk = eligible.slice(offset, offset + 450);
+        for (const captainDoc of chunk) {
+          batch.create(captainDoc.ref.collection("inbox").doc(notificationRef.id), {
+            notificationId: notificationRef.id,
+            title,
+            body,
+            imageUrl: imageUrl || null,
+            hasImage: Boolean(imageUrl),
+            audience,
+            sentBy: request.auth?.uid ?? null,
+            sentAt: FieldValue.serverTimestamp(),
+            isRead: false,
+            readAt: null,
+          });
+          inboxRecipientCount += 1;
+        }
+        await batch.commit();
+      }
       let successCount = 0;
       let failureCount = 0;
       const recipientIds = new Set(recipients.map((recipient) => recipient.captainId));
@@ -671,12 +694,13 @@ export const sendCaptainPushNotification = onCall(
         captainId: audience === "single" ? captainId : null,
         eligibleCaptainCount: eligible.length,
         recipientCount: recipients.length,
+        inboxRecipientCount,
         skippedNoTokenCount,
         successCount,
         failureCount,
         sentBy: request.auth?.uid ?? null,
         createdAt: FieldValue.serverTimestamp(),
-        status: failureCount === 0 && skippedNoTokenCount === 0 ? "sent" : successCount > 0 ? "partially_sent" : "failed",
+        status: failureCount === 0 && skippedNoTokenCount === 0 ? "sent" : successCount > 0 ? "partially_sent" : "inbox_saved_push_failed",
       });
 
       // Keep delivery details in a subcollection to avoid the Firestore 1 MiB
@@ -703,9 +727,10 @@ export const sendCaptainPushNotification = onCall(
       });
 
       return {
-        success: successCount > 0,
+        success: inboxRecipientCount > 0,
         notificationId: notificationRef.id,
         recipientCount: recipients.length,
+        inboxRecipientCount,
         successCount,
         failureCount,
         skippedNoTokenCount,

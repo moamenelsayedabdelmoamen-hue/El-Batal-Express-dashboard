@@ -289,6 +289,19 @@ service cloud.firestore {
           && incoming().isRead == true;
         allow create, delete: if false;
       }
+
+      // Admin announcements inbox: server-created; captain can read only their own
+      // items and can only transition an unread item to read.
+      match /inbox/{notificationId} {
+        allow get, list: if isSignedIn() && (request.auth.uid == captainId || isAdmin());
+        allow update: if isSignedIn()
+          && isCaptainAccount()
+          && request.auth.uid == captainId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['isRead', 'readAt'])
+          && incoming().isRead == true
+          && incoming().readAt is timestamp;
+        allow create, delete: if false;
+      }
     }
 
     // Legacy 'drivers' collection is strictly locked down to Admin writes; Captain App uses 'captains' exclusively.
