@@ -209,6 +209,14 @@ export const OrdersPage: React.FC = () => {
     return unsubscribe;
   }, []);
 
+  // Keep the open details modal synchronized with Firestore so dispatch events
+  // appear immediately as captains decline, time out, or accept an offer.
+  useEffect(() => {
+    if (!viewingOrder) return;
+    const latestOrder = orders.find((order) => order.id === viewingOrder.id);
+    if (latestOrder) setViewingOrder(latestOrder);
+  }, [orders]);
+
   const dateScopedOrders = useMemo(() => {
     return orders.filter((o) => {
       if (selectedRestaurant !== 'all') {
