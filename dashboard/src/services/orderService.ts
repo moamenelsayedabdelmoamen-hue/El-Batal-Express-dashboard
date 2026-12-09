@@ -569,6 +569,7 @@ function mapDocToOrder(
     captainSearchDuration,
     captainSearchSeconds,
     distanceToMerchantKm,
+    dispatchHistory: Array.isArray(data.dispatchHistory) ? data.dispatchHistory : [],
     items: data.items || [],
     raw: data,
   };

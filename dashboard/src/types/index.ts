@@ -192,6 +192,17 @@ export interface Order {
   offeredCaptainName?: string;
   offerExpiresAt?: any;
   offerGeneration?: number;
+  dispatchHistory?: Array<{
+    eventId: string;
+    type: 'offered' | 'declined' | 'expired' | 'accepted' | string;
+    captainId: string;
+    captainName?: string;
+    captainPhone?: string;
+    offerGeneration: number;
+    occurredAt?: any;
+    occurredAtMs?: number;
+    offerExpiresAtMs?: number;
+  }>;
   dispatchStatus?: string;
   receiptImageUrl?: string;
   receiptImagePath?: string;

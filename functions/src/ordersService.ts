@@ -332,6 +332,15 @@ export class OrderServerService {
         captainPhotoUrl,
         offeredCaptainId: null,
         offerExpiresAt: null,
+        dispatchHistory: s.arrayUnion({
+          eventId: `accepted:${Number(order.offerGeneration ?? 0) || 0}:${uid}`,
+          type: "accepted",
+          captainId: uid,
+          captainName,
+          captainPhone,
+          offerGeneration: Number(order.offerGeneration ?? 0) || 0,
+          occurredAtMs: nowMs,
+        }),
         eligibleCaptainIds: s.deleteField(),
         acceptedAt: s.serverTimestamp(),
         assignedAt: s.serverTimestamp(),
@@ -1102,6 +1111,16 @@ export class OrderServerService {
         offerSentAt: s.serverTimestamp(),
         offerExpiresAt: offerExpiresAtMs,
         offerGeneration: nextGen,
+        dispatchHistory: s.arrayUnion({
+          eventId: `offer:${nextGen}`,
+          type: "offered",
+          captainId: selectedCandidate.uid,
+          captainName: selectedCandidate.name,
+          captainPhone: selectedCandidate.phone,
+          offerGeneration: nextGen,
+          occurredAtMs: nowMs,
+          offerExpiresAtMs,
+        }),
         eligibleCaptainIds: s.deleteField(),
         requestedCaptainId: s.deleteField(),
         updatedAt: s.serverTimestamp(),
@@ -1468,6 +1487,15 @@ export class OrderServerService {
             rotationReason === "expired"
               ? s.arrayUnion(timedOutCaptainId)
               : latest.timedOutCaptainIds ?? [],
+          dispatchHistory: s.arrayUnion({
+            eventId: `${rotationReason}:${currentGen}`,
+            type: rotationReason,
+            captainId: timedOutCaptainId,
+            captainName: readString(latest, "offeredCaptainName") || readString(oldCaptainData, "fullName", "name"),
+            captainPhone: readString(oldCaptainData, "phone", "phoneNumber"),
+            offerGeneration: currentGen,
+            occurredAtMs: nowMs,
+          }),
           updatedAt: s.serverTimestamp(),
         });
         return {status: "no_captains_available", orderId} as DispatchOutcome;
@@ -1499,6 +1527,27 @@ export class OrderServerService {
         offerSentAt: s.serverTimestamp(),
         offerExpiresAt: offerExpiresAtMs,
         offerGeneration: nextGen,
+        dispatchHistory: s.arrayUnion(
+          {
+            eventId: `${rotationReason}:${currentGen}`,
+            type: rotationReason,
+            captainId: timedOutCaptainId,
+            captainName: readString(latest, "offeredCaptainName") || readString(oldCaptainData, "fullName", "name"),
+            captainPhone: readString(oldCaptainData, "phone", "phoneNumber"),
+            offerGeneration: currentGen,
+            occurredAtMs: nowMs,
+          },
+          {
+            eventId: `offer:${nextGen}`,
+            type: "offered",
+            captainId: reservedNextCandidate.uid,
+            captainName: reservedNextCandidate.name,
+            captainPhone: reservedNextCandidate.phone,
+            offerGeneration: nextGen,
+            occurredAtMs: nowMs,
+            offerExpiresAtMs,
+          }
+        ),
         eligibleCaptainIds: s.deleteField(),
         excludedCaptainIds: s.arrayUnion(timedOutCaptainId),
         updatedAt: s.serverTimestamp(),

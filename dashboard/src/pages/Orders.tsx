@@ -209,6 +209,14 @@ export const OrdersPage: React.FC = () => {
     return unsubscribe;
   }, []);
 
+  // Keep the open details modal synchronized with Firestore so dispatch events
+  // appear immediately as captains decline, time out, or accept an offer.
+  useEffect(() => {
+    if (!viewingOrder) return;
+    const latestOrder = orders.find((order) => order.id === viewingOrder.id);
+    if (latestOrder) setViewingOrder(latestOrder);
+  }, [orders]);
+
   const dateScopedOrders = useMemo(() => {
     return orders.filter((o) => {
       if (selectedRestaurant !== 'all') {
@@ -1280,6 +1288,68 @@ export const OrdersPage: React.FC = () => {
                 </div>
               </div>
             </div>
+
+            {/* Captain dispatch history */}
+            <section className="mb-5 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
+              <div className="flex items-center justify-between gap-3 mb-3">
+                <div>
+                  <h4 className="text-sm font-black text-white">سجل توجيه الطلب للكباتن</h4>
+                  <p className="text-[11px] text-zinc-500 mt-1">تاريخ إرسال العروض ونتيجة كل محاولة</p>
+                </div>
+                <span className="rounded-full bg-zinc-800 px-2.5 py-1 text-[11px] font-bold text-zinc-300">
+                  {(viewingOrder.dispatchHistory || viewingOrder.raw?.dispatchHistory || []).filter((event: any) => event.type === 'offered').length} محاولة
+                </span>
+              </div>
+              {(() => {
+                const history = Array.isArray(viewingOrder.dispatchHistory)
+                  ? viewingOrder.dispatchHistory
+                  : Array.isArray(viewingOrder.raw?.dispatchHistory)
+                    ? viewingOrder.raw.dispatchHistory
+                    : [];
+                if (!history.length) {
+                  return (
+                    <div className="rounded-xl border border-dashed border-zinc-700 px-3 py-5 text-center text-xs text-zinc-500">
+                      لا توجد محاولات توزيع مسجلة لهذا الطلب حتى الآن.
+                    </div>
+                  );
+                }
+                const labels: Record<string, string> = {
+                  offered: 'تم إرسال عرض الطلب',
+                  declined: 'رفض الكابتن الطلب',
+                  expired: 'انتهت المهلة دون رد',
+                  accepted: 'قبل الكابتن الطلب',
+                };
+                const colors: Record<string, string> = {
+                  offered: 'text-sky-300 bg-sky-500/10 border-sky-500/20',
+                  declined: 'text-red-300 bg-red-500/10 border-red-500/20',
+                  expired: 'text-amber-300 bg-amber-500/10 border-amber-500/20',
+                  accepted: 'text-emerald-300 bg-emerald-500/10 border-emerald-500/20',
+                };
+                return (
+                  <div className="space-y-2">
+                    {history.map((event: any, index: number) => (
+                      <div key={event.eventId || `${event.type}-${event.offerGeneration || index}`} className="flex items-start gap-3 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3">
+                        <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-zinc-500" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-bold text-zinc-100">{event.captainName || 'كابتن غير محدد'}</span>
+                            <span className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${colors[event.type] || 'text-zinc-300 bg-zinc-800 border-zinc-700'}`}>
+                              {labels[event.type] || 'تحديث حالة العرض'}
+                            </span>
+                          </div>
+                          {event.captainPhone && (
+                            <p className="mt-1 text-[11px] font-mono text-zinc-500" dir="ltr">{event.captainPhone}</p>
+                          )}
+                          <p className="mt-1 text-[10px] text-zinc-500">
+                            {formatDateTimeDisplay(event.occurredAtMs || event.occurredAt)}{event.offerGeneration ? ` • محاولة رقم ${event.offerGeneration}` : ''}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+            </section>
 
             {/* Delivery Fee Card */}
             <div className="p-4 rounded-xl bg-zinc-900/90 border border-zinc-800 flex items-center justify-between text-xs mb-5">
