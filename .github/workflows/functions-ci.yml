@@ -51,19 +51,7 @@ jobs:
         uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_EL_BATAL_EXPRESS_956AE }}
-      - name: Deploy captain notification Cloud Function
+      - name: Deploy captain notification and order dispatch Cloud Functions
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: >-
-          firebase deploy --only
-          functions:sendCaptainPushNotification,
-          functions:acceptOrder,
-          functions:expireDeliveryOffer,
-          functions:adminAssignCaptain,
-          functions:adminDispatchOrder,
-          functions:onOrderCreatedDispatch,
-          functions:onOrderUpdatedDispatch,
-          functions:retryNoCaptainOrdersWhenCaptainAvailable,
-          functions:retryNoCaptainOrdersWhenCaptainScheduleChanges,
-          functions:reassignOrderOffer,
-          functions:sweepExpiredOrderOffers
-          --project el-batal-express-956ae
+          firebase deploy --only functions:sendCaptainPushNotification,functions:acceptOrder,functions:expireDeliveryOffer,functions:adminAssignCaptain,functions:adminDispatchOrder,functions:onOrderCreatedDispatch,functions:onOrderUpdatedDispatch,functions:retryNoCaptainOrdersWhenCaptainAvailable,functions:retryNoCaptainOrdersWhenCaptainScheduleChanges,functions:reassignOrderOffer,functions:sweepExpiredOrderOffers --project el-batal-express-956ae
