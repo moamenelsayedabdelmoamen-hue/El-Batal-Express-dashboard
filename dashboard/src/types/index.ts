@@ -200,6 +200,7 @@ export interface Order {
     captainPhone?: string;
     offerGeneration: number;
     occurredAt?: any;
+    occurredAtMs?: number;
     offerExpiresAtMs?: number;
   }>;
   dispatchStatus?: string;
