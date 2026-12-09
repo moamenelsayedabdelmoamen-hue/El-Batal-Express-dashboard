@@ -1333,7 +1333,7 @@ export const OrdersPage: React.FC = () => {
                             <p className="mt-1 text-[11px] font-mono text-zinc-500" dir="ltr">{event.captainPhone}</p>
                           )}
                           <p className="mt-1 text-[10px] text-zinc-500">
-                            {formatDateTimeDisplay(event.occurredAt)}{event.offerGeneration ? ` • محاولة رقم ${event.offerGeneration}` : ''}
+                            {formatDateTimeDisplay(event.occurredAtMs || event.occurredAt)}{event.offerGeneration ? ` • محاولة رقم ${event.offerGeneration}` : ''}
                           </p>
                         </div>
                       </div>
