@@ -45,7 +45,7 @@ jobs:
       - name: Run Firestore and Functions Emulator integration tests
         run: firebase emulators:exec --only functions,firestore --project demo-elbatal-express "node functions/test/firestoreTriggers.integration.mjs"
 
-      # Deploy the notification callable only after all tests pass on main.
+      # Deploy the notification callable and order-dispatch functions only after all tests pass on main.
       - name: Authenticate to Google Cloud
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: google-github-actions/auth@v2
@@ -53,4 +53,17 @@ jobs:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_EL_BATAL_EXPRESS_956AE }}
       - name: Deploy captain notification Cloud Function
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: firebase deploy --only functions:sendCaptainPushNotification --project el-batal-express-956ae
+        run: >-
+          firebase deploy --only
+          functions:sendCaptainPushNotification,
+          functions:acceptOrder,
+          functions:expireDeliveryOffer,
+          functions:adminAssignCaptain,
+          functions:adminDispatchOrder,
+          functions:onOrderCreatedDispatch,
+          functions:onOrderUpdatedDispatch,
+          functions:retryNoCaptainOrdersWhenCaptainAvailable,
+          functions:retryNoCaptainOrdersWhenCaptainScheduleChanges,
+          functions:reassignOrderOffer,
+          functions:sweepExpiredOrderOffers
+          --project el-batal-express-956ae
