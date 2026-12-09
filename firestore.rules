@@ -559,7 +559,7 @@ service cloud.firestore {
         && !incoming().diff(existing()).affectedKeys().hasAny([
           'captainId', 'captainUid', 'driverId', 'assignedCaptainId',
           'offeredCaptainId', 'eligibleCaptainIds', 'excludedCaptainIds',
-          'timedOutCaptainIds', 'dispatchStatus', 'assignedAt', 'acceptedAt',
+          'timedOutCaptainIds', 'dispatchHistory', 'dispatchStatus', 'assignedAt', 'acceptedAt',
           'deliveredAt', 'completedAt', 'captainEarning', 'captainEarnings',
           'platformCommission', 'walletCredited', 'settlementStatus', 'paymentStatus',
           'status', 'orderStatus', 'status_ar', 'customerDetailsConfirmed',
