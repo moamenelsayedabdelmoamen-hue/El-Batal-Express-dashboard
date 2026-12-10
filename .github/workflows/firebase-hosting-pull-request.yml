@@ -21,14 +21,23 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
+          cache-dependency-path: dashboard/package-lock.json
 
-      - name: Install dependencies
+      - name: Install dashboard dependencies
+        working-directory: dashboard
         run: npm ci
 
       - name: Build dashboard
+        working-directory: dashboard
         run: npm run build
+
+      - name: Include SEO files in Hosting output
+        run: |
+          cp public/sitemap.xml dashboard/dist/sitemap.xml
+          cp public/robots.txt dashboard/dist/robots.txt
+          cp public/googled961513c024a8a48.html dashboard/dist/googled961513c024a8a48.html
 
       - name: Deploy preview to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
