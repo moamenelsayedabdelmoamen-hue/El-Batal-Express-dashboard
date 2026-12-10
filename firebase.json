@@ -10,7 +10,7 @@
   ],
   "hosting": {
     "site": "elbatalexpress",
-    "public": "dist",
+    "public": "dashboard/dist",
     "ignore": [
       "firebase.json",
       "**/.*",
