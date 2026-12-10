@@ -40,6 +40,12 @@ import { SendOrderModal } from '../components/orders/SendOrderModal';
 import { ExportButton } from '../components/common/ExportButton';
 import { exportOrders } from '../utils/exportUtils';
 
+const DISPATCH_CONTROLS_HIDDEN_STATUSES: OrderStatus[] = ['Picked Up', 'Delivered', 'Cancelled'];
+
+function canManageOrderDispatch(status: OrderStatus): boolean {
+  return !DISPATCH_CONTROLS_HIDDEN_STATUSES.includes(status);
+}
+
 const ORDER_STATUSES: OrderStatus[] = [
   'New',
   'Accepted',
@@ -865,6 +871,7 @@ export const OrdersPage: React.FC = () => {
                             </div>
                           ) : null}
 
+                          {canManageOrderDispatch(order.status) && (
                           <div className="flex items-center gap-1.5">
                             {/* زر ابحث عن كابتن (أقرب كابتن للتاجر) */}
                             <button
@@ -894,6 +901,7 @@ export const OrdersPage: React.FC = () => {
                               ))}
                             </select>
                           </div>
+                          )}
                         </div>
                       </td>
 
@@ -1066,6 +1074,8 @@ export const OrdersPage: React.FC = () => {
 
               <div className="p-3.5 rounded-xl bg-zinc-900/80 border border-zinc-800 space-y-2">
                 <span className="text-zinc-500 block">كابتن التوصيل</span>
+                {canManageOrderDispatch(viewingOrder.status) && (
+                <>
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-zinc-200 truncate">
                     {viewingOrder.captainName || viewingOrder.offeredCaptainName || 'لم يتم إرسال عرض إلى كابتن'}
@@ -1094,6 +1104,8 @@ export const OrdersPage: React.FC = () => {
                     </option>
                   ))}
                 </select>
+                </>
+                )}
               </div>
 
               <div className="p-3.5 rounded-xl bg-zinc-900/80 border border-zinc-800">
