@@ -771,7 +771,11 @@ export const OrdersPage: React.FC = () => {
         {/* 7 lifecycle status tabs */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs no-scrollbar">
           <button
-            onClick={() => setStatusFilter('all')}
+            onClick={() => {
+              setStatusFilter('all');
+              setDateMode('all');
+              setSearchParams(restaurantParam ? { restaurant: restaurantParam } : {});
+            }}
             className={`px-3 py-1.5 rounded-lg font-bold whitespace-nowrap transition-colors ${
               statusFilter === 'all'
                 ? 'bg-amber-500 text-zinc-950'
@@ -786,7 +790,11 @@ export const OrdersPage: React.FC = () => {
             return (
               <button
                 key={st}
-                onClick={() => setStatusFilter(st)}
+                onClick={() => {
+                  setStatusFilter(st);
+                  setDateMode('all');
+                  setSearchParams(restaurantParam ? { restaurant: restaurantParam } : {});
+                }}
                 className={`px-3 py-1.5 rounded-lg font-bold whitespace-nowrap transition-colors ${
                   isSelected
                     ? 'bg-amber-500 text-zinc-950'
