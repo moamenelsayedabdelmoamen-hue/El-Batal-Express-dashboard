@@ -35,6 +35,12 @@ export const OFFER_WINDOW_SECONDS = 60;
  * are offered the order again; otherwise a lone captain's missed offer strands it forever.
  */
 export const EXCLUSION_RESET_MS = 3 * 60_000;
+/**
+ * Give a stranded order one delayed retry after all eligible captains time out.
+ * Further retries require an explicit admin action or a new eligibility-triggered
+ * dispatch; this prevents an unchanged captain pool from being re-offered forever.
+ */
+export const MAX_EXCLUSION_RESETS = 1;
 const ACTIVE_CAPTAIN_FIELDS = [
   "captainId",
   "driverId",
@@ -984,18 +990,22 @@ export class OrderServerService {
       nowMs
     );
 
+    const requestedUid = typeof requestedCaptainId === "string" && requestedCaptainId.trim()
+      ? requestedCaptainId.trim()
+      : readString(preOrder, "requestedCaptainId");
     const excludedSet = new Set([
       ...readStringList(preOrder.excludedCaptainIds),
       ...readStringList(preOrder.timedOutCaptainIds),
     ]);
+    // An explicit admin choice may retry a previously timed-out captain, but it
+    // still passes every operational eligibility check in findNearestEligibleCaptains.
+    // Automatic dispatch continues to honor both exclusion lists.
+    const candidateExclusions = requestedUid ? new Set<string>() : excludedSet;
     const allCandidates = await this.findNearestEligibleCaptains(
       preOrder,
-      excludedSet,
+      candidateExclusions,
       nowMs
     );
-    const requestedUid = typeof requestedCaptainId === "string" && requestedCaptainId.trim()
-      ? requestedCaptainId.trim()
-      : readString(preOrder, "requestedCaptainId");
     const candidates = requestedUid
       ? allCandidates.filter((candidate) => candidate.uid === requestedUid)
       : allCandidates;
@@ -1103,7 +1113,7 @@ export class OrderServerService {
         activeOfferExpiresAt: offerExpiresAtMs,
         updatedAt: s.serverTimestamp(),
       });
-      tx.update(orderRef, {
+      const orderUpdate: Record<string, unknown> = {
         status: "pending",
         dispatchStatus: "offered",
         offeredCaptainId: selectedCandidate.uid,
@@ -1124,7 +1134,16 @@ export class OrderServerService {
         eligibleCaptainIds: s.deleteField(),
         requestedCaptainId: s.deleteField(),
         updatedAt: s.serverTimestamp(),
-      });
+      };
+      if (requestedUid) {
+        // A manual retry is an explicit override for this captain only. Keep
+        // every other captain's exclusion history intact.
+        orderUpdate.excludedCaptainIds = readStringList(latest.excludedCaptainIds)
+          .filter((uid) => uid !== selectedCandidate!.uid);
+        orderUpdate.timedOutCaptainIds = readStringList(latest.timedOutCaptainIds)
+          .filter((uid) => uid !== selectedCandidate!.uid);
+      }
+      tx.update(orderRef, orderUpdate);
 
       selectedOfferPayload = this.buildOfferFcmPayload(
         orderId,
@@ -1846,6 +1865,7 @@ function isExclusionResetDue(order: Record<string, unknown>, nowMs: number): boo
     ...readStringList(order.timedOutCaptainIds),
   ];
   if (excluded.length === 0) return false;
+  if ((Number(order.exclusionResetCount ?? 0) || 0) >= MAX_EXCLUSION_RESETS) return false;
   const sinceMs = Number(order.noCaptainsSinceMs ?? 0) || parseTimestampMs(order.updatedAt);
   return sinceMs > 0 && nowMs - sinceMs >= EXCLUSION_RESET_MS;
 }
