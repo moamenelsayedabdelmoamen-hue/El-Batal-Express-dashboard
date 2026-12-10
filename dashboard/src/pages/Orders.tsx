@@ -142,6 +142,7 @@ export const OrdersPage: React.FC = () => {
   const { restaurantId } = useParams<{ restaurantId?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const restaurantParam = searchParams.get('restaurant') || restaurantId || '';
+  const orderView = searchParams.get('view') || 'all';
 
   const { success, error: toastError } = useToast();
   const { notifyCaptainAssignmentFailed } = useNotifications();
@@ -156,7 +157,7 @@ export const OrdersPage: React.FC = () => {
   const [selectedRestaurant, setSelectedRestaurant] = useState<string>(restaurantParam || 'all');
 
   const [dateMode, setDateMode] = useState<'today' | 'history' | 'all'>(
-    restaurantParam ? 'all' : 'today'
+    restaurantParam || searchParams.get('view') ? 'all' : 'today'
   );
   const [historyDate, setHistoryDate] = useState<string>(getTodayString());
 
@@ -288,10 +289,18 @@ export const OrdersPage: React.FC = () => {
         (o.deliveryAddress && o.deliveryAddress.toLowerCase().includes(q));
 
       const matchesStatus = statusFilter === 'all' ? true : o.status === statusFilter;
+      const matchesView =
+        orderView === 'processing'
+          ? ['New', 'Accepted', 'Preparing', 'Ready', 'Picked Up'].includes(o.status)
+          : orderView === 'completed'
+          ? o.status === 'Delivered'
+          : orderView === 'cancelled'
+          ? o.status === 'Cancelled'
+          : true;
 
-      return matchesSearch && matchesStatus;
+      return matchesSearch && matchesStatus && matchesView;
     });
-  }, [dateScopedOrders, searchQuery, statusFilter]);
+  }, [dateScopedOrders, searchQuery, statusFilter, orderView]);
 
   const handleUpdateStatus = async (orderId: string, newStatus: OrderStatus) => {
     try {
@@ -554,6 +563,62 @@ export const OrdersPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* High-level order status pages */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {[
+          {
+            id: 'processing',
+            label: 'قيد المعالجة والتوصيل',
+            count: dateScopedOrders.filter((o) => ['New', 'Accepted', 'Preparing', 'Ready', 'Picked Up'].includes(o.status)).length,
+            icon: Timer,
+            activeClass: 'border-amber-500/60 bg-amber-500/15 text-amber-300',
+          },
+          {
+            id: 'completed',
+            label: 'الطلبات المكتملة',
+            count: dateScopedOrders.filter((o) => o.status === 'Delivered').length,
+            icon: CheckCircle2,
+            activeClass: 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300',
+          },
+          {
+            id: 'cancelled',
+            label: 'الطلبات الملغاة',
+            count: dateScopedOrders.filter((o) => o.status === 'Cancelled').length,
+            icon: X,
+            activeClass: 'border-rose-500/60 bg-rose-500/15 text-rose-300',
+          },
+        ].map((item) => {
+          const Icon = item.icon;
+          const active = orderView === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setDateMode('all');
+                setStatusFilter('all');
+                setSearchQuery('');
+                setSearchParams({ ...(restaurantParam ? { restaurant: restaurantParam } : {}), view: item.id });
+              }}
+              className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-4 text-right transition-all hover:-translate-y-0.5 hover:shadow-lg ${
+                active ? item.activeClass : 'border-zinc-800 bg-[#11141c] text-zinc-300 hover:border-zinc-600'
+              }`}
+              aria-pressed={active}
+            >
+              <span className="flex items-center gap-3">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-black/20">
+                  <Icon className="h-5 w-5" />
+                </span>
+                <span className="font-bold text-sm">{item.label}</span>
+              </span>
+              <span className="rounded-lg bg-black/20 px-3 py-1.5 text-lg font-black tabular-nums">
+                {item.count.toLocaleString('ar-EG')}
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
       {/* Date Filter Selection: Today's Orders vs Orders History */}
       <div className="bg-gradient-to-r from-[#121624] via-[#10131d] to-[#0c0f17] border border-zinc-800/90 rounded-2xl p-4 space-y-3">
