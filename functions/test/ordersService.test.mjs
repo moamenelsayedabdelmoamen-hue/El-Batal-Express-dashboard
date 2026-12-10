@@ -674,6 +674,57 @@ describe("El-Batal Cloud Functions Order Server Service", () => {
     assert.equal(db.getDocData("orders/ord_legacy").dispatchStatus, "no_captains_available");
   });
 
+  it("allows an admin-selected timed-out captain after revalidating operational eligibility", async () => {
+    const now = Date.UTC(2026, 10, 18, 12, 0, 0);
+    const {db, service} = createHarness(now);
+    seedMerchantAndSub(db, "merch_1");
+    seedCaptain(db, "cap_only", {latitude: 30.045, longitude: 31.236}, now);
+    seedPendingOrder(db, "ord_manual_retry", {
+      dispatchAuthority: "dashboard_functions",
+      excludedCaptainIds: ["cap_only"],
+      timedOutCaptainIds: ["cap_only"],
+    });
+
+    const result = await service.dispatchNewOrSearchingOrder("ord_manual_retry", "cap_only");
+    assert.equal(result.status, "offered");
+    assert.equal(result.offeredCaptainId, "cap_only");
+    const order = db.getDocData("orders/ord_manual_retry");
+    assert.deepEqual(order.excludedCaptainIds, []);
+    assert.deepEqual(order.timedOutCaptainIds, []);
+
+    const accepted = await service.acceptOrder("cap_only", {orderId: "ord_manual_retry"});
+    assert.equal(accepted.success, true);
+    assert.equal(db.getDocData("orders/ord_manual_retry").captainId, "cap_only");
+  });
+
+  it("limits automatic exclusion-reset retries to one unchanged-pool retry", async () => {
+    const now = Date.UTC(2026, 10, 18, 12, 0, 0);
+    const {db, service, scheduledTasks, advanceMs} = createHarness(now);
+    seedMerchantAndSub(db, "merch_1");
+    seedCaptain(db, "cap_only", {latitude: 30.045, longitude: 31.236}, now);
+    seedPendingOrder(db, "ord_single_reset", {dispatchAuthority: "dashboard_functions"});
+
+    await service.dispatchNewOrSearchingOrder("ord_single_reset");
+    advanceMs(65_000);
+    await service.handleReassignOfferTask(scheduledTasks[0].payload);
+    advanceMs(3 * 60_000);
+    await db.collection("captains").doc("cap_only").update({
+      lastLocationTimestamp: now + 65_000 + 3 * 60_000 - 10_000,
+    });
+    assert.equal(await service.retryOrdersWithExpiredExclusions(), 1);
+    assert.equal(db.getDocData("orders/ord_single_reset").exclusionResetCount, 1);
+
+    advanceMs(61_000);
+    await service.handleReassignOfferTask(scheduledTasks[1].payload);
+    advanceMs(3 * 60_000);
+    await db.collection("captains").doc("cap_only").update({
+      lastLocationTimestamp: now + 65_000 + 3 * 60_000 + 61_000 + 3 * 60_000 - 10_000,
+    });
+    assert.equal(await service.retryOrdersWithExpiredExclusions(), 0);
+    assert.equal(db.getDocData("orders/ord_single_reset").dispatchStatus, "no_captains_available");
+    assert.equal(db.getDocData("orders/ord_single_reset").exclusionResetCount, 1);
+  });
+
   it("allows legacy accepted status for receipt submission only after server-recorded merchant arrival", async () => {
     const now = Date.UTC(2026, 10, 18, 12, 0, 0);
     const {db, service} = createHarness(now);
