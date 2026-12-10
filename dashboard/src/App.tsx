@@ -27,6 +27,8 @@ const GoogleSheetsPage = React.lazy(() => import('./pages/GoogleSheets').then((m
 const LiveMapPage = React.lazy(() => import('./pages/LiveMap').then((module) => ({ default: module.LiveMapPage })));
 const CaptainShiftsPage = React.lazy(() => import('./pages/CaptainShifts').then((module) => ({ default: module.CaptainShiftsPage })));
 const CaptainRegistrationsPage = React.lazy(() => import('./pages/CaptainRegistrations').then((module) => ({ default: module.CaptainRegistrationsPage })));
+const WalletPage = React.lazy(() => import('./pages/Wallet').then((module) => ({ default: module.WalletPage })));
+const CaptainNotificationsPage = React.lazy(() => import('./pages/CaptainNotifications').then((module) => ({ default: module.CaptainNotificationsPage })));
 
 export default function App() {
   return (
@@ -68,6 +70,8 @@ export default function App() {
                     <Route path="/restaurants" element={<Navigate to="/merchants" replace />} />
                     <Route path="/restaurants/:restaurantId/orders" element={<OrdersPage />} />
                     <Route path="/captains" element={<CaptainsPage />} />
+                    <Route path="/captain-notifications" element={<CaptainNotificationsPage />} />
+                    <Route path="/wallet" element={<WalletPage />} />
                     <Route path="/captain-registrations" element={<CaptainRegistrationsPage />} />
                     <Route path="/orders" element={<OrdersPage />} />
                     <Route path="/packages" element={<PackagesPage />} />
