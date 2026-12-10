@@ -5,14 +5,13 @@ on:
     branches:
       - main
     paths:
-      - "src/**"
-      - "public/**"
-      - "index.html"
-      - "package.json"
-      - "package-lock.json"
-      - "vite.config.ts"
+      - "dashboard/**"
+      - "public/sitemap.xml"
+      - "public/robots.txt"
+      - "public/googled961513c024a8a48.html"
       - "firebase.json"
       - ".firebaserc"
+      - ".github/workflows/firebase-hosting-merge.yml"
 
 permissions:
   contents: read
@@ -28,24 +27,25 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: npm
+          node-version: 22
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Install dashboard dependencies
+        working-directory: dashboard
+        run: npm install
 
       - name: Build dashboard
+        working-directory: dashboard
         run: npm run build
 
       - name: Ensure SEO files are included in Hosting output
         run: |
-          cp public/sitemap.xml dist/sitemap.xml
-          cp public/robots.txt dist/robots.txt
-          cp public/googled961513c024a8a48.html dist/googled961513c024a8a48.html
-          test -s dist/sitemap.xml
-          test -s dist/robots.txt
-          test -s dist/googled961513c024a8a48.html
-          echo "Verified sitemap.xml, robots.txt, and Google verification file in dist/"
+          cp public/sitemap.xml dashboard/dist/sitemap.xml
+          cp public/robots.txt dashboard/dist/robots.txt
+          cp public/googled961513c024a8a48.html dashboard/dist/googled961513c024a8a48.html
+          test -s dashboard/dist/sitemap.xml
+          test -s dashboard/dist/robots.txt
+          test -s dashboard/dist/googled961513c024a8a48.html
+          echo "Verified SEO and Google verification files in dashboard/dist/"
 
       - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
