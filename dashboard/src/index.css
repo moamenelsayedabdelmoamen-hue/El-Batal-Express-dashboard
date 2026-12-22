@@ -1,1 +1,92 @@
 @import "tailwindcss";
+
+@theme {
+  --color-canvas: #090b10;
+  --color-sidebar: #0d1017;
+  --color-surface: #0f131b;
+  --color-surface-elevated: #141923;
+  --color-border-subtle: #1f2633;
+  --color-accent: #f59e0b;
+  --color-accent-hover: #fbbf24;
+  --font-sans: "Cairo", system-ui, -apple-system, sans-serif;
+  --font-display: "Outfit", "Cairo", system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background-color: var(--color-canvas);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--color-canvas);
+    color: #f4f4f5;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Custom sleek dark scrollbar */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #090b10;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #1f2633;
+    border-radius: 9999px;
+    border: 2px solid #090b10;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #334155;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #1f2633 #090b10;
+  }
+
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"],
+  select {
+    color-scheme: dark;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar,
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar,
+  .scrollbar-none {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .surface-card {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border-subtle);
+  }
+
+  .surface-card-hover {
+    transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease;
+  }
+
+  .surface-card-hover:hover {
+    background-color: var(--color-surface-elevated);
+    border-color: rgba(245, 158, 11, 0.35);
+  }
+}

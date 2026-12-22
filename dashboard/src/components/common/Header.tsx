@@ -1,36 +1,81 @@
 import React from 'react';
-import { Menu, Shield } from 'lucide-react';
+import { Menu, Search, Shield } from 'lucide-react';
 import { NotificationCenter } from './NotificationCenter';
+import { useAuth } from '../../contexts/AuthContext';
 
 interface HeaderProps {
   title: string;
   onOpenMobileMenu: () => void;
+  onOpenSearch: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ title, onOpenMobileMenu }) => {
+export const Header: React.FC<HeaderProps> = ({
+  title,
+  onOpenMobileMenu,
+  onOpenSearch,
+}) => {
+  const { user } = useAuth();
+
   return (
-    <header className="sticky top-0 z-20 bg-[#0d1017]/90 backdrop-blur-md border-b border-zinc-800/80 px-4 sm:px-6 py-3.5 flex items-center justify-between">
-      <div className="flex items-center gap-3">
+    <header className="sticky top-0 z-30 bg-[#0d1017]/90 backdrop-blur-md border-b border-[#1f2633] px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
+      <div className="flex items-center gap-3 min-w-0">
         <button
           onClick={onOpenMobileMenu}
-          className="lg:hidden p-2 text-zinc-400 hover:text-zinc-100 rounded-xl hover:bg-zinc-800/60 transition-colors"
+          className="lg:hidden p-2 text-zinc-400 hover:text-zinc-100 rounded-xl hover:bg-[#141923] border border-transparent hover:border-[#1f2633] transition-colors cursor-pointer shrink-0"
           aria-label="فتح القائمة الجانبية"
         >
           <Menu className="w-5 h-5" />
         </button>
 
-        <div>
-          <h1 className="text-lg sm:text-xl font-black text-zinc-100">{title}</h1>
-        </div>
+        <h1 className="text-base sm:text-lg lg:text-xl font-black text-zinc-100 truncate">
+          {title}
+        </h1>
       </div>
 
-      <div className="flex items-center gap-2.5 sm:gap-3">
+      {/* Global Quick Search Trigger (Ctrl+K) */}
+      <button
+        type="button"
+        onClick={onOpenSearch}
+        className="hidden md:flex items-center justify-between gap-4 w-72 lg:w-96 px-3.5 py-2 rounded-xl bg-[#090b10] hover:bg-[#0f131b] border border-[#1f2633] hover:border-amber-500/35 text-xs text-zinc-500 hover:text-zinc-300 transition-all cursor-pointer"
+        aria-label="فتح البحث السريع"
+      >
+        <span className="flex items-center gap-2 truncate">
+          <Search className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+          <span className="truncate">ابحث عن صفحة، طلب، كابتن أو تاجر...</span>
+        </span>
+        <kbd className="px-1.5 py-0.5 rounded-md bg-[#141923] border border-[#1f2633] text-[10px] font-mono text-zinc-400 shrink-0">
+          Ctrl+K
+        </kbd>
+      </button>
+
+      <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        <button
+          type="button"
+          onClick={onOpenSearch}
+          className="md:hidden p-2 rounded-xl text-zinc-400 hover:text-zinc-100 bg-[#090b10] border border-[#1f2633] cursor-pointer"
+          aria-label="فتح البحث السريع"
+        >
+          <Search className="w-4 h-4" />
+        </button>
+
+        <div
+          className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] font-bold"
+          title="النظام متصل ويعمل لحظياً"
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+          <span>مباشر</span>
+        </div>
+
         {/* Real-Time FCM & In-Dashboard Notification Center */}
         <NotificationCenter />
 
-        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-bold">
-          <Shield className="w-3.5 h-3.5" />
-          <span>لوحة الإدارة</span>
+        <div className="hidden sm:flex items-center gap-2 pr-2 border-r border-[#1f2633]">
+          <div className="w-8 h-8 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-400 flex items-center justify-center text-xs font-black">
+            {user?.displayName ? user.displayName.charAt(0) : <Shield className="w-3.5 h-3.5" />}
+          </div>
+          <span className="hidden xl:inline text-xs font-bold text-zinc-200 max-w-[120px] truncate">
+            {user?.displayName || 'مدير النظام'}
+          </span>
         </div>
       </div>
     </header>

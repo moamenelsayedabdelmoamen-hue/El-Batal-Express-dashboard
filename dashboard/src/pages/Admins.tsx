@@ -24,6 +24,7 @@ import { AdminAccount, AdminRolePermission } from '../types';
 import { useToast } from '../contexts/ToastContext';
 import { useAuth } from '../contexts/AuthContext';
 import { EmptyState } from '../components/common/EmptyState';
+import { ConfirmationModal } from '../components/common/ConfirmationModal';
 
 export const AdminsPage: React.FC = () => {
   const { user, isMasterAdmin, resendVerificationEmail, checkVerificationStatus } = useAuth();
@@ -33,6 +34,8 @@ export const AdminsPage: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
+  const [deleting, setDeleting] = useState<boolean>(false);
 
   // Form State
   const [name, setName] = useState<string>('');
@@ -138,7 +141,7 @@ export const AdminsPage: React.FC = () => {
     }
   };
 
-  const handleDelete = async (adminId: string, adminName: string) => {
+  const handleDelete = (adminId: string, adminName: string) => {
     if (!isMasterAdmin) {
       toastError('عذراً، صلاحية حذف حسابات المسؤولين مقتصرة حصرياً على المسؤول الكامل للنظام');
       return;
@@ -149,16 +152,21 @@ export const AdminsPage: React.FC = () => {
       return;
     }
 
-    if (!window.confirm(`هل أنت متأكد من حذف المسؤول "${adminName}" من النظام؟`)) {
-      return;
-    }
+    setDeleteTarget({ id: adminId, name: adminName });
+  };
 
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await AdminService.deleteAdmin(adminId, user?.email || undefined);
-      setAdmins((prev) => prev.filter((a) => a.id !== adminId && a.uid !== adminId));
+      await AdminService.deleteAdmin(deleteTarget.id, user?.email || undefined);
+      setAdmins((prev) => prev.filter((a) => a.id !== deleteTarget.id && a.uid !== deleteTarget.id));
       success('تم حذف المسؤول من قاعدة البيانات بنجاح');
+      setDeleteTarget(null);
     } catch (err: any) {
       toastError(err?.message || 'فشل حذف المسؤول');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -715,6 +723,17 @@ export const AdminsPage: React.FC = () => {
           )}
         </div>
       </div>
+      <ConfirmationModal
+        isOpen={Boolean(deleteTarget)}
+        title="تأكيد حذف المسؤول"
+        message={deleteTarget ? `هل أنت متأكد من حذف المسؤول "${deleteTarget.name}" من النظام؟` : ''}
+        confirmText="حذف المسؤول"
+        cancelText="إلغاء"
+        isDanger
+        isLoading={deleting}
+        onConfirm={confirmDelete}
+        onClose={() => !deleting && setDeleteTarget(null)}
+      />
     </div>
   );
 };

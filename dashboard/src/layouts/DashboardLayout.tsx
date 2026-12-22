@@ -1,30 +1,48 @@
-import React, { useState } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { Outlet, useLocation, Link } from 'react-router-dom';
 import { Sidebar } from '../components/common/Sidebar';
 import { Header } from '../components/common/Header';
+import { CommandPalette } from '../components/common/CommandPalette';
 import { InDashboardAlertBanner } from '../components/common/NotificationCenter';
+
+function getPageTitle(pathname: string): string {
+  if (pathname.includes('/live-map')) return 'الخريطة المباشرة والمواقع الحية';
+  if (pathname.includes('/send-order')) return 'إرسال طلب إلى كابتن التوصيل';
+  if (pathname.includes('/shifts')) return 'إدارة شفتات وساعات عمل الكباتن';
+  if (pathname.includes('/merchants') || pathname.includes('/restaurants')) return 'إدارة التجار';
+  if (pathname.includes('/captain-registrations')) return 'طلبات تسجيل الكباتن';
+  if (pathname.includes('/captain-notifications')) return 'إشعارات الكباتن';
+  if (pathname.includes('/captains')) return 'إدارة الكباتن';
+  if (pathname.includes('/wallet')) return 'محفظة الكباتن والأرصدة';
+  if (pathname.includes('/orders')) return 'إدارة الطلبات';
+  if (pathname.includes('/packages')) return 'إدارة الباقات وإعدادات فودافون كاش';
+  if (pathname.includes('/subscription-requests')) return 'طلبات فودافون كاش';
+  if (pathname.includes('/subscriptions')) return 'إدارة الاشتراكات';
+  if (pathname.includes('/payments')) return 'المدفوعات والمعاملات';
+  if (pathname.includes('/sheets')) return 'تكامل وجداول Google Sheets';
+  if (pathname.includes('/admins/new')) return 'تسجيل مسؤول جديد';
+  if (pathname.includes('/admins')) return 'إضافة وإدارة المسؤولين';
+  if (pathname.includes('/settings')) return 'إعدادات النظام والشركة';
+  return 'لوحة التحكم الرئيسية';
+}
 
 export const DashboardLayout: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const location = useLocation();
+  const pageTitle = getPageTitle(location.pathname);
+  const isHomeDashboard = location.pathname === '/dashboard' || location.pathname === '/';
 
-  const getPageTitle = (pathname: string): string => {
-    if (pathname.includes('/live-map')) return 'الخريطة المباشرة والمواقع الحية';
-    if (pathname.includes('/send-order')) return 'إرسال طلب إلى كابتن التوصيل';
-    if (pathname.includes('/shifts')) return 'إدارة شفتات وساعات عمل الكباتن';
-    if (pathname.includes('/merchants') || pathname.includes('/restaurants')) return 'إدارة التجار';
-    if (pathname.includes('/captains')) return 'إدارة الكباتن';
-    if (pathname.includes('/orders')) return 'إدارة الطلبات';
-    if (pathname.includes('/packages')) return 'إدارة الباقات وإعدادات فودافون كاش';
-    if (pathname.includes('/subscription-requests')) return 'طلبات فودافون كاش';
-    if (pathname.includes('/subscriptions')) return 'إدارة الاشتراكات';
-    if (pathname.includes('/payments')) return 'المدفوعات والمعاملات';
-    if (pathname.includes('/sheets')) return 'تكامل وجداول Google Sheets';
-    if (pathname.includes('/admins/new')) return 'تسجيل مسؤول جديد';
-    if (pathname.includes('/admins')) return 'إضافة وإدارة المسؤولين';
-    if (pathname.includes('/settings')) return 'إعدادات النظام والشركة';
-    return 'لوحة التحكم الرئيسية';
-  };
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   return (
     <div className="min-h-screen bg-[#090b10] text-zinc-100 flex flex-row-reverse" dir="rtl">
@@ -34,17 +52,29 @@ export const DashboardLayout: React.FC = () => {
       {/* Main content area */}
       <div className="flex-1 min-w-0 flex flex-col lg:mr-72 transition-all duration-300">
         <Header
-          title={getPageTitle(location.pathname)}
+          title={pageTitle}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          onOpenSearch={() => setSearchOpen(true)}
         />
 
         {/* Real-Time In-Dashboard Alert Banner for New Orders & Captain Assignment Failures */}
         <InDashboardAlertBanner />
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-7 w-full max-w-[1680px] mx-auto">
+          {!isHomeDashboard && (
+            <nav aria-label="مسار التنقل" className="mb-4 flex items-center gap-2 text-[11px] text-zinc-500">
+              <Link to="/dashboard" className="hover:text-amber-400 transition-colors">
+                الرئيسية
+              </Link>
+              <span>/</span>
+              <span className="text-zinc-300 font-semibold">{pageTitle}</span>
+            </nav>
+          )}
           <Outlet />
         </main>
       </div>
+
+      <CommandPalette isOpen={searchOpen} onClose={() => setSearchOpen(false)} />
     </div>
   );
 };

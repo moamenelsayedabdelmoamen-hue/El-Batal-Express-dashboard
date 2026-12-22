@@ -434,9 +434,9 @@ export const SubscriptionsPage: React.FC = () => {
                   <span className="text-[11px] font-bold text-zinc-500">{pkg.durationDays} يوم</span>
                 </div>
 
-                <div className="text-2xl sm:text-3xl font-black text-white font-['Outfit',sans-serif] mb-1">
-                  {pkg.price.toLocaleString('en-US')}{' '}
-                  <span className="text-xs font-bold text-amber-400 font-['Cairo']">جنيه</span>
+                <div className="text-2xl sm:text-3xl font-black text-white font-['Outfit',sans-serif] tabular-nums mb-1">
+                  {pkg.price.toLocaleString('ar-EG')}{' '}
+                  <span className="text-xs font-bold text-amber-400 font-['Cairo']">ج.م</span>
                 </div>
 
                 <p className="text-xs text-zinc-400 mt-1">{pkg.label}</p>
@@ -605,8 +605,8 @@ export const SubscriptionsPage: React.FC = () => {
 
                       {/* السعر وطريقة الدفع ومعرف الدفعة */}
                       <td className="py-4 px-4">
-                        <div className="font-mono font-black text-white text-xs font-['Outfit',sans-serif]">
-                          {sub.price.toLocaleString('ar-EG')} جنيه
+                        <div className="font-mono font-black text-white text-xs font-['Outfit',sans-serif] tabular-nums">
+                          {sub.price.toLocaleString('ar-EG')} ج.م
                         </div>
                         <div className="text-[11px] text-zinc-400 mt-0.5">
                           {sub.paymentMethod || 'يدوي'}

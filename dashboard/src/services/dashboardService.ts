@@ -1,4 +1,4 @@
-import { DashboardStats, Order } from '../types';
+import { DashboardStats, Order, Payment } from '../types';
 import { RestaurantService } from './restaurantService';
 import { CaptainService } from './captainService';
 import { OrderService } from './orderService';
@@ -22,7 +22,13 @@ export const EMPTY_STATS: DashboardStats = {
 };
 
 export const DashboardService = {
-  async getDashboardData(): Promise<{ stats: DashboardStats; recentOrders: Order[]; isLive: boolean }> {
+  async getDashboardData(): Promise<{
+    stats: DashboardStats;
+    recentOrders: Order[];
+    allOrders: Order[];
+    allPayments: Payment[];
+    isLive: boolean;
+  }> {
     try {
       const [restaurantsRes, captainsRes, ordersRes, paymentsRes] = await Promise.all([
         RestaurantService.getAll(),
@@ -100,11 +106,13 @@ export const DashboardService = {
         orderSuccessRate,
       };
 
-      const recentOrders = orders.slice(0, 6);
+      const recentOrders = orders.slice(0, 25);
 
       return {
         stats,
         recentOrders,
+        allOrders: orders,
+        allPayments: payments,
         isLive: restaurantsRes.isLive || ordersRes.isLive || captainsRes.isLive,
       };
     } catch (error) {
@@ -112,6 +120,8 @@ export const DashboardService = {
       return {
         stats: EMPTY_STATS,
         recentOrders: [],
+        allOrders: [],
+        allPayments: [],
         isLive: false,
       };
     }
