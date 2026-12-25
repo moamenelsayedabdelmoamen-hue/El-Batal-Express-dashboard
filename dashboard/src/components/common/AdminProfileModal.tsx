@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   User,
@@ -10,6 +10,8 @@ import {
   CheckCircle2,
   AlertCircle,
   KeyRound,
+  Camera,
+  Trash2,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
@@ -23,13 +25,50 @@ export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({
   isOpen,
   onClose,
 }) => {
-  const { user, changePassword } = useAuth();
+  const { user, changePassword, updateProfilePhoto } = useAuth();
   const { success, error: toastError, info } = useToast();
 
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [selectedPhoto, setSelectedPhoto] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [isPhotoUploading, setIsPhotoUploading] = useState(false);
+
+  useEffect(() => {
+    if (!selectedPhoto) { setPhotoPreview(null); return; }
+    const previewUrl = URL.createObjectURL(selectedPhoto);
+    setPhotoPreview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [selectedPhoto]);
+
+  const handlePhotoUpload = async () => {
+    if (!selectedPhoto) return;
+    setIsPhotoUploading(true);
+    try {
+      await updateProfilePhoto(selectedPhoto);
+      setSelectedPhoto(null);
+      success('تم تحديث الصورة الشخصية لمسؤول النظام بنجاح.');
+    } catch (err: any) {
+      toastError(err.message || 'تعذر رفع الصورة الشخصية.');
+    } finally {
+      setIsPhotoUploading(false);
+    }
+  };
+
+  const handlePhotoRemove = async () => {
+    setIsPhotoUploading(true);
+    try {
+      await updateProfilePhoto(null);
+      setSelectedPhoto(null);
+      success('تم حذف الصورة الشخصية.');
+    } catch (err: any) {
+      toastError(err.message || 'تعذر حذف الصورة الشخصية.');
+    } finally {
+      setIsPhotoUploading(false);
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -144,6 +183,38 @@ export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>Admin (role = admin)</span>
             </span>
+          </div>
+        </div>
+
+        {/* Admin profile photo */}
+        <div className="flex items-center gap-4 rounded-2xl border border-zinc-800/60 bg-zinc-900/40 p-4">
+          <div className="w-20 h-20 rounded-2xl overflow-hidden shrink-0 border border-amber-500/40 bg-zinc-950 flex items-center justify-center">
+            {(photoPreview || user?.photoURL) ? (
+              <img src={photoPreview || user?.photoURL || ''} alt="الصورة الشخصية لمسؤول النظام" className="w-full h-full object-cover" />
+            ) : (
+              <User className="w-8 h-8 text-zinc-500" />
+            )}
+          </div>
+          <div className="flex-1 min-w-0 space-y-2">
+            <p className="text-sm font-bold text-zinc-200">الصورة الشخصية</p>
+            <p className="text-[11px] text-zinc-500">JPG أو PNG أو WEBP — بحد أقصى 5 ميجابايت</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-200 cursor-pointer">
+                <Camera className="w-4 h-4" />
+                <span>{selectedPhoto ? 'تغيير الصورة المختارة' : 'اختيار صورة'}</span>
+                <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => setSelectedPhoto(e.target.files?.[0] || null)} />
+              </label>
+              {selectedPhoto && (
+                <button type="button" onClick={handlePhotoUpload} disabled={isPhotoUploading} className="px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-bold disabled:opacity-50">
+                  {isPhotoUploading ? 'جاري الرفع...' : 'حفظ الصورة'}
+                </button>
+              )}
+              {user?.photoURL && !selectedPhoto && (
+                <button type="button" onClick={handlePhotoRemove} disabled={isPhotoUploading} className="inline-flex items-center gap-1 px-2 py-2 rounded-lg text-rose-400 hover:bg-rose-500/10 text-xs font-bold disabled:opacity-50">
+                  <Trash2 className="w-3.5 h-3.5" /> حذف
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
