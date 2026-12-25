@@ -37,5 +37,10 @@ jobs:
       - name: Install Firebase CLI
         run: npm install --global firebase-tools
 
+      - name: Verify authenticated service account
+        run: |
+          echo "Active Google Cloud principal:"
+          gcloud auth list --filter=status:ACTIVE --format="value(account)"
+
       - name: Deploy Firebase Storage rules only
         run: firebase deploy --only storage --project el-batal-express-956ae --non-interactive
