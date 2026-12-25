@@ -15,6 +15,7 @@ import {
   OperationType,
 } from '../firebase/config';
 import { COLLECTIONS } from './collections';
+import { getOrLoadCache, invalidateCache } from './cacheService';
 import {
   ManualSubscriptionPreviousReceipt,
   ManualSubscriptionRequest,
@@ -347,6 +348,7 @@ export const ManualSubscriptionService = {
    * Never hardcodes wallet numbers or package prices.
    */
   async getSettings(): Promise<ManualSubscriptionSettings> {
+    return getOrLoadCache('settings:manual_subscription_config', 15 * 60 * 1000, async () => {
     const emptyDefault: ManualSubscriptionSettings = {
       vodafoneCashNumber: '',
       walletHolderName: '',
@@ -414,6 +416,7 @@ export const ManualSubscriptionService = {
       );
       return emptyDefault;
     }
+    });
   },
 
   /**
@@ -448,6 +451,7 @@ export const ManualSubscriptionService = {
         }
       >(functions, 'updateManualSubscriptionSettings');
       const res = await callable(payload);
+      invalidateCache('settings:manual_subscription_config');
       return res.data;
     } catch (error: any) {
       throw new Error(
