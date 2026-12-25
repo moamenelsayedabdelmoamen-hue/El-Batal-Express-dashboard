@@ -51,11 +51,11 @@ export const CaptainWalletCard: React.FC = () => {
   const firstDayKey = dayKeys[0];
   const lastDayKey = dayKeys[dayKeys.length - 1];
   const captainIdsKey = useMemo(
-    () => captains.map((captain) => captain.id).filter(Boolean).sort().join('\\u001f'),
+    () => captains.map((captain) => captain.id).filter(Boolean).sort().join('|'),
     [captains]
   );
   const captainIds = useMemo(
-    () => (captainIdsKey ? captainIdsKey.split('\\u001f') : []),
+    () => (captainIdsKey ? captainIdsKey.split('|') : []),
     [captainIdsKey]
   );
 
