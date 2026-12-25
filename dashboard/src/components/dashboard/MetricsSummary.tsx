@@ -191,10 +191,10 @@ export const MetricsSummary: React.FC<MetricsSummaryProps> = ({
           </div>
         </div>
 
-        {/* 5. Captain Wallets with daily balance sparkline */}
+        {/* 4. Captain Wallets with daily balance sparkline */}
         <CaptainWalletCard />
 
-        {/* 4. Average Delivery Time */}
+        {/* 5. Average Delivery Time */}
         <div
           id="metric-delivery-time"
           className="bg-[#0f131b] border border-[#1f2633] hover:border-violet-500/35 rounded-2xl p-5 shadow-lg transition-all flex flex-col justify-between"
