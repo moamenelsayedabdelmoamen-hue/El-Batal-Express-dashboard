@@ -7,8 +7,6 @@ export default defineConfig(() => {
   return {
     plugins: [react(), tailwindcss()],
     resolve: {
-      // Keep the Firebase app registry shared between firebase/* and Crashlytics imports.
-      dedupe: ['@firebase/app'],
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
