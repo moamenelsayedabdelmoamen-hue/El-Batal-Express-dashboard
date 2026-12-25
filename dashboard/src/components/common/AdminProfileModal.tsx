@@ -36,6 +36,19 @@ export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [isPhotoUploading, setIsPhotoUploading] = useState(false);
 
+  // Only render browser-generated previews and HTTPS profile image URLs.
+  // Reject javascript:, data:, and other schemes before assigning an image source.
+  const candidatePhotoUrl = photoPreview || user?.photoURL || '';
+  const displayedPhotoUrl = (() => {
+    if (candidatePhotoUrl.startsWith('blob:')) return candidatePhotoUrl;
+    try {
+      const parsed = new URL(candidatePhotoUrl);
+      return parsed.protocol === 'https:' ? parsed.href : '';
+    } catch {
+      return '';
+    }
+  })();
+
   useEffect(() => {
     if (!selectedPhoto) { setPhotoPreview(null); return; }
     const previewUrl = URL.createObjectURL(selectedPhoto);
@@ -190,7 +203,7 @@ export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({
         <div className="flex items-center gap-4 rounded-2xl border border-zinc-800/60 bg-zinc-900/40 p-4">
           <div className="w-20 h-20 rounded-2xl overflow-hidden shrink-0 border border-amber-500/40 bg-zinc-950 flex items-center justify-center">
             {(photoPreview || user?.photoURL) ? (
-              <img src={photoPreview || user?.photoURL || ''} alt="الصورة الشخصية لمسؤول النظام" className="w-full h-full object-cover" />
+              <img src={displayedPhotoUrl} alt="الصورة الشخصية لمسؤول النظام" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
             ) : (
               <User className="w-8 h-8 text-zinc-500" />
             )}
