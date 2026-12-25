@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import appLogo from '../assets/images/elbatal_logo_1789202744301.jpg';
+import { isFirebaseConfigured } from '../firebase/config';
 
 const TURNSTILE_SITE_KEY = '0x4AAAAAAHAoH3kXkW31NUZD';
 
@@ -47,6 +48,7 @@ export const LoginPage: React.FC = () => {
 
 
   useEffect(() => {
+    if (!isFirebaseConfigured) return;
     let cancelled = false;
     const renderWidget = () => {
       if (cancelled || !window.turnstile || !turnstileContainerRef.current || turnstileWidgetIdRef.current) return;
@@ -112,11 +114,11 @@ export const LoginPage: React.FC = () => {
     setLoading(true);
 
     try {
-      if (!turnstileToken) {
+      if (isFirebaseConfigured && !turnstileToken) {
         setError('يرجى إكمال اختبار الحماية قبل تسجيل الدخول.');
         return;
       }
-      await login(email, password, turnstileToken);
+      await login(email, password, turnstileToken || undefined);
       navigate('/dashboard');
     } catch (err: any) {
       console.warn('Login issue:', err?.message || err);
@@ -227,13 +229,15 @@ export const LoginPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex justify-center py-2" dir="ltr">
-              <div ref={turnstileContainerRef} aria-label="Cloudflare Turnstile security verification" />
-            </div>
+            {isFirebaseConfigured && (
+              <div className="flex justify-center py-2" dir="ltr">
+                <div ref={turnstileContainerRef} aria-label="Cloudflare Turnstile security verification" />
+              </div>
+            )}
 
             <button
               type="submit"
-              disabled={loading || !turnstileToken}
+              disabled={loading || (isFirebaseConfigured && !turnstileToken)}
               className="w-full mt-2 py-3.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-zinc-950 font-black text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-60"
             >
               {loading ? (
