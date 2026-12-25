@@ -124,17 +124,13 @@ export const Header: React.FC<HeaderProps> = ({
             className="w-8 h-8 rounded-full overflow-hidden bg-amber-500/15 border border-amber-500/35 text-amber-400 flex items-center justify-center text-xs font-black shrink-0"
             title="الصورة الشخصية لمسؤول النظام"
           >
-            {avatarReady ? (
-              <canvas
-                ref={avatarCanvasRef}
-                aria-label="الصورة الشخصية لمسؤول النظام"
-                className="w-full h-full object-cover"
-              />
-            ) : (
+            <canvas
+              ref={avatarCanvasRef}
+              aria-label="الصورة الشخصية لمسؤول النظام"
+              className={`w-full h-full object-cover ${avatarReady ? '' : 'hidden'}`}
+            />
+            {!avatarReady && (
               user?.displayName ? user.displayName.charAt(0) : <Shield className="w-3.5 h-3.5" />
-            )}
-            {!avatarReady && user?.photoURL && (
-              <canvas ref={avatarCanvasRef} className="hidden" aria-hidden="true" />
             )}
           </div>
           <span className="hidden xl:inline text-xs font-bold text-zinc-200 max-w-[120px] truncate">
