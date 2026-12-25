@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import { Menu, Search, Shield } from 'lucide-react';
 import { NotificationCenter } from './NotificationCenter';
 import { useAuth } from '../../contexts/AuthContext';
@@ -15,56 +15,20 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenSearch,
 }) => {
   const { user } = useAuth();
-  const avatarCanvasRef = useRef<HTMLCanvasElement>(null);
-  const [avatarReady, setAvatarReady] = useState(false);
-
-  // Render the Firebase profile photo through a canvas, matching the secure
-  // avatar rendering used by the admin profile modal (no dynamic img src).
-  useEffect(() => {
-    const canvas = avatarCanvasRef.current;
-    setAvatarReady(false);
-    if (!canvas || !user?.photoURL) return;
-
-    let cancelled = false;
-    const paintAvatar = async () => {
-      try {
-        const parsed = new URL(user.photoURL as string);
-        if (
-          parsed.protocol !== 'https:' ||
-          !['firebasestorage.googleapis.com', 'storage.googleapis.com'].includes(parsed.hostname)
-        ) return;
-
-        const response = await fetch(parsed.href, { mode: 'cors', credentials: 'omit' });
-        if (!response.ok) return;
-        const imageBlob = await response.blob();
-        if (!['image/jpeg', 'image/png', 'image/webp'].includes(imageBlob.type)) return;
-
-        const bitmap = await createImageBitmap(imageBlob);
-        if (cancelled) {
-          bitmap.close();
-          return;
-        }
-
-        const context = canvas.getContext('2d');
-        if (context) {
-          const side = Math.min(bitmap.width, bitmap.height);
-          const sx = (bitmap.width - side) / 2;
-          const sy = (bitmap.height - side) / 2;
-          canvas.width = 128;
-          canvas.height = 128;
-          context.clearRect(0, 0, 128, 128);
-          context.drawImage(bitmap, sx, sy, side, side, 0, 0, 128, 128);
-          setAvatarReady(true);
-        }
-        bitmap.close();
-      } catch (err) {
-        if (!cancelled) console.warn('Could not render admin header avatar:', err);
-      }
-    };
-
-    void paintAvatar();
-    return () => { cancelled = true; };
-  }, [user?.photoURL]);
+  // Validate the Firebase Storage URL, then render it like the working sidebar avatar.
+  // Avoid fetch + canvas here: cross-origin Storage fetches can fail even when <img> loads.
+  const safePhotoURL = (() => {
+    if (!user?.photoURL) return null;
+    try {
+      const parsed = new URL(user.photoURL);
+      return parsed.protocol === 'https:' &&
+        ['firebasestorage.googleapis.com', 'storage.googleapis.com'].includes(parsed.hostname)
+        ? parsed.href
+        : null;
+    } catch {
+      return null;
+    }
+  })();
 
   return (
     <header className="sticky top-0 z-30 bg-[#0d1017]/90 backdrop-blur-md border-b border-[#1f2633] px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
@@ -124,12 +88,14 @@ export const Header: React.FC<HeaderProps> = ({
             className="w-8 h-8 rounded-full overflow-hidden bg-amber-500/15 border border-amber-500/35 text-amber-400 flex items-center justify-center text-xs font-black shrink-0"
             title="الصورة الشخصية لمسؤول النظام"
           >
-            <canvas
-              ref={avatarCanvasRef}
-              aria-label="الصورة الشخصية لمسؤول النظام"
-              className={`w-full h-full object-cover ${avatarReady ? '' : 'hidden'}`}
-            />
-            {!avatarReady && (
+            {safePhotoURL ? (
+              <img
+                src={safePhotoURL}
+                alt="الصورة الشخصية لمسؤول النظام"
+                className="w-full h-full object-cover"
+                referrerPolicy="no-referrer"
+              />
+            ) : (
               user?.displayName ? user.displayName.charAt(0) : <Shield className="w-3.5 h-3.5" />
             )}
           </div>
