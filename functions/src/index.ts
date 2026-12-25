@@ -50,7 +50,11 @@ const cloudflareTurnstileSecret = defineSecret("CLOUDFLARE_TURNSTILE_SECRET");
 
 /** Server-side Cloudflare challenge verification before admin email/password sign-in. */
 export const verifyAdminLoginTurnstile = onCall(
-  {region: "us-central1", secrets: [cloudflareTurnstileSecret]},
+  {
+    region: "us-central1",
+    invoker: "public",
+    secrets: [cloudflareTurnstileSecret],
+  },
   async (request) => {
     const token = (request.data as {token?: unknown} | undefined)?.token;
     if (typeof token !== "string" || token.length < 10 || token.length > 2048) {
