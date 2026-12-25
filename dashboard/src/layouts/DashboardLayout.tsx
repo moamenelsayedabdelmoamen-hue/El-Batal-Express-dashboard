@@ -6,6 +6,7 @@ import { CommandPalette } from '../components/common/CommandPalette';
 import { InDashboardAlertBanner } from '../components/common/NotificationCenter';
 
 function getPageTitle(pathname: string): string {
+  if (pathname.includes('/ai-assistant')) return 'مساعد البطل الذكي';
   if (pathname.includes('/live-map')) return 'الخريطة المباشرة والمواقع الحية';
   if (pathname.includes('/send-order')) return 'إرسال طلب إلى كابتن التوصيل';
   if (pathname.includes('/shifts')) return 'إدارة شفتات وساعات عمل الكباتن';

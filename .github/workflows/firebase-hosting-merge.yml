@@ -35,6 +35,8 @@ jobs:
 
       - name: Build dashboard
         working-directory: dashboard
+        env:
+          VITE_RECAPTCHA_ENTERPRISE_SITE_KEY: ${{ vars.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY }}
         run: npm run build
 
       - name: Ensure SEO files are included in Hosting output
