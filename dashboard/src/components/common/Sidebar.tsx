@@ -21,6 +21,7 @@ import {
   UserCheck,
   Wallet,
   BellRing,
+  Sparkles,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotifications } from '../../contexts/NotificationContext';
@@ -57,6 +58,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       title: 'التشغيل المباشر',
       items: [
         { to: '/dashboard', label: 'لوحة التحكم الرئيسية', icon: LayoutDashboard },
+        { to: '/ai-assistant', label: 'مساعد البطل الذكي', icon: Sparkles },
         { to: '/live-map', label: 'الخريطة المباشرة', icon: Compass },
         { to: '/send-order', label: 'إرسال طلب لكابتن', icon: Send },
         { to: '/orders', label: 'الطلبات', icon: ShoppingBag },
