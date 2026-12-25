@@ -59,7 +59,7 @@ jobs:
             -X POST \
             -H "Authorization: Bearer ${ACCESS_TOKEN}" \
             -H "Content-Type: application/json" \
-            -d "{\"location\":\"\${BUCKET_LOCATION}\"}" \
+            -d "{\"location\":\"${BUCKET_LOCATION}\"}" \
             "https://firebasestorage.googleapis.com/v1alpha/projects/${PROJECT_ID}/defaultBucket"
 
       - name: Deploy Firebase Storage rules only
