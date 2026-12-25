@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { ShoppingBag, Bike, Coins, Timer } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area } from 'recharts';
 import { DashboardStats, Order } from '../../types';
+import { CaptainWalletCard } from './CaptainWalletCard';
 
 interface MetricsSummaryProps {
   stats: DashboardStats;
@@ -58,7 +59,7 @@ export const MetricsSummary: React.FC<MetricsSummaryProps> = ({
     <section id="metrics-summary-section" aria-label="ملخص المؤشرات الرئيسية">
       <div
         id="metrics-cards-grid"
-        className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
+        className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4"
       >
         {/* 1. Daily Orders with Sparkline */}
         <div
@@ -189,6 +190,9 @@ export const MetricsSummary: React.FC<MetricsSummaryProps> = ({
             </span>
           </div>
         </div>
+
+        {/* 5. Captain Wallets with daily balance sparkline */}
+        <CaptainWalletCard />
 
         {/* 4. Average Delivery Time */}
         <div
