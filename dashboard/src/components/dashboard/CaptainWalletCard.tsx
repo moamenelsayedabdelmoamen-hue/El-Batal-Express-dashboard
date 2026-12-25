@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { collection, getDocs, limit, orderBy, query, where } from 'firebase/firestore';
-import { ResponsiveContainer, AreaChart, Area, Tooltip } from 'recharts';
+import { collection, getDocs, orderBy, query, where } from 'firebase/firestore';
+import { ResponsiveContainer, AreaChart, Area, Tooltip, XAxis } from 'recharts';
 import { Wallet } from 'lucide-react';
 import { Captain } from '../../types';
 import { CaptainService } from '../../services/captainService';
@@ -85,8 +85,8 @@ export const CaptainWalletCard: React.FC = () => {
       try {
         const latestByCaptainAndMonth = new Map<string, Map<string, { dayKey: string; balance: number }>>();
 
-        // Read only the latest seven closing snapshots per captain. This uses the
-        // existing per-captain rules and avoids a broad collection-group query.
+        // Read the six-month history per captain using the existing per-captain rules.
+        // The newest snapshot in each month represents that captain's monthly closing balance.
         for (let offset = 0; offset < captainIds.length; offset += 10) {
           const batchIds = captainIds.slice(offset, offset + 10);
           const snapshots = await Promise.all(batchIds.map((captainId) =>
@@ -95,7 +95,6 @@ export const CaptainWalletCard: React.FC = () => {
               where('dayKey', '>=', firstDayKey),
               where('dayKey', '<=', lastDayKey),
               orderBy('dayKey', 'desc'),
-              limit(7)
             ))
           ));
 
@@ -193,6 +192,7 @@ export const CaptainWalletCard: React.FC = () => {
             {hasTrendData ? (
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={walletTrend} margin={{ top: 3, right: 0, left: 0, bottom: 0 }}>
+                  <XAxis dataKey="monthKey" hide />
                   <defs>
                     <linearGradient id="captainWalletSparkAmber" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.35} />
