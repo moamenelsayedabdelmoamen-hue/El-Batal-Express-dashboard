@@ -45,13 +45,21 @@ jobs:
       - name: Relink existing Firebase default Storage bucket
         env:
           PROJECT_ID: el-batal-express-956ae
+          BUCKET_NAME: el-batal-express-956ae.firebasestorage.app
         run: |
+          set -euo pipefail
+          BUCKET_LOCATION="$(gcloud storage buckets describe "gs://${BUCKET_NAME}" --format="value(location)")"
+          if [ -z "${BUCKET_LOCATION}" ]; then
+            echo "Could not determine existing Storage bucket location."
+            exit 1
+          fi
+          echo "Using existing bucket location: ${BUCKET_LOCATION}"
           ACCESS_TOKEN="$(gcloud auth print-access-token)"
           curl --fail-with-body --silent --show-error \
             -X POST \
             -H "Authorization: Bearer ${ACCESS_TOKEN}" \
             -H "Content-Type: application/json" \
-            -d '{}' \
+            -d "{\"location\":\"${BUCKET_LOCATION}\"}" \
             "https://firebasestorage.googleapis.com/v1alpha/projects/${PROJECT_ID}/defaultBucket"
 
       - name: Deploy Firebase Storage rules only
