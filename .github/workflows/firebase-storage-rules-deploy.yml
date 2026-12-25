@@ -39,8 +39,20 @@ jobs:
 
       - name: Verify authenticated service account
         run: |
-          echo "Active Google Cloud principal:"
-          gcloud auth list --filter=status:ACTIVE --format="value(account)"
+          echo "Authenticated Google Cloud accounts:"
+          gcloud auth list --format="table(account,status)"
+
+      - name: Relink existing Firebase default Storage bucket
+        env:
+          PROJECT_ID: el-batal-express-956ae
+        run: |
+          ACCESS_TOKEN="$(gcloud auth print-access-token)"
+          curl --fail-with-body --silent --show-error \
+            -X POST \
+            -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d '{}' \
+            "https://firebasestorage.googleapis.com/v1alpha/projects/${PROJECT_ID}/defaultBucket"
 
       - name: Deploy Firebase Storage rules only
         run: firebase deploy --only storage --project el-batal-express-956ae --non-interactive
