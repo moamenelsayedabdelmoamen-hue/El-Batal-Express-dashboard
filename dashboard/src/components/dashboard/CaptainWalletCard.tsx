@@ -50,7 +50,14 @@ export const CaptainWalletCard: React.FC = () => {
   const dayKeys = useMemo(() => getRecentCairoDayKeys(7), []);
   const firstDayKey = dayKeys[0];
   const lastDayKey = dayKeys[dayKeys.length - 1];
-  const captainIds = useMemo(() => captains.map((captain) => captain.id).filter(Boolean), [captains]);
+  const captainIdsKey = useMemo(
+    () => captains.map((captain) => captain.id).filter(Boolean).sort().join('\\u001f'),
+    [captains]
+  );
+  const captainIds = useMemo(
+    () => (captainIdsKey ? captainIdsKey.split('\\u001f') : []),
+    [captainIdsKey]
+  );
 
   useEffect(() => {
     const unsubscribe = CaptainService.subscribeAll(
