@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { collectionGroup, getDocs, orderBy, query, where } from 'firebase/firestore';
+import { collection, getDocs, limit, orderBy, query, where } from 'firebase/firestore';
 import { ResponsiveContainer, AreaChart, Area, Tooltip } from 'recharts';
 import { Wallet } from 'lucide-react';
 import { Captain } from '../../types';
@@ -50,47 +50,63 @@ export const CaptainWalletCard: React.FC = () => {
   const dayKeys = useMemo(() => getRecentCairoDayKeys(7), []);
   const firstDayKey = dayKeys[0];
   const lastDayKey = dayKeys[dayKeys.length - 1];
+  const captainIds = useMemo(() => captains.map((captain) => captain.id).filter(Boolean), [captains]);
+
+  useEffect(() => {
+    const unsubscribe = CaptainService.subscribeAll(
+      (items) => setCaptains(items),
+      (error) => console.error('Failed to subscribe to captain wallet balances:', error)
+    );
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
-    const unsubscribe = CaptainService.subscribeAll(
-      (items) => {
-        if (isMounted) setCaptains(items);
-      },
-      (error) => console.error('Failed to subscribe to captain wallet balances:', error)
-    );
 
     const loadWalletHistory = async () => {
-      if (!isFirebaseConfigured) {
-        if (isMounted) setHistoryLoading(false);
+      if (!isFirebaseConfigured || captainIds.length === 0) {
+        setWalletTrend([]);
+        setHistoryLoading(false);
         return;
       }
 
+      setHistoryLoading(true);
       try {
-        // The scheduled server job stores one trusted closing balance per captain per Cairo day.
-        const historyQuery = query(
-          collectionGroup(db, 'daily_wallets'),
-          where('dayKey', '>=', firstDayKey),
-          where('dayKey', '<=', lastDayKey),
-          orderBy('dayKey', 'asc')
-        );
-        const snapshot = await getDocs(historyQuery);
-        if (!isMounted) return;
-
         const totalsByDay = new Map<string, number>();
-        snapshot.forEach((walletDoc) => {
-          const data = walletDoc.data();
-          const dayKey = typeof data.dayKey === 'string' ? data.dayKey : walletDoc.id;
-          const rawBalance = data.balanceAtClose ?? data.closingBalance;
-          const balance = Number(rawBalance);
-          if (!dayKeys.includes(dayKey) || !Number.isFinite(balance)) return;
-          totalsByDay.set(dayKey, (totalsByDay.get(dayKey) || 0) + balance);
-        });
 
-        setWalletTrend(dayKeys.map((dayKey) => ({
-          dayKey,
-          balance: totalsByDay.has(dayKey) ? totalsByDay.get(dayKey)! : null,
-        })));
+        // Read only the latest seven closing snapshots per captain. This uses the
+        // existing per-captain rules and avoids a broad collection-group query.
+        for (let offset = 0; offset < captainIds.length; offset += 10) {
+          const batchIds = captainIds.slice(offset, offset + 10);
+          const snapshots = await Promise.all(batchIds.map((captainId) =>
+            getDocs(query(
+              collection(db, 'captains', captainId, 'daily_wallets'),
+              where('dayKey', '>=', firstDayKey),
+              where('dayKey', '<=', lastDayKey),
+              orderBy('dayKey', 'desc'),
+              limit(7)
+            ))
+          ));
+
+          if (!isMounted) return;
+          snapshots.forEach((snapshot) => {
+            snapshot.forEach((walletDoc) => {
+              const data = walletDoc.data();
+              const dayKey = typeof data.dayKey === 'string' ? data.dayKey : walletDoc.id;
+              const rawBalance = data.balanceAtClose ?? data.closingBalance;
+              const balance = Number(rawBalance);
+              if (!dayKeys.includes(dayKey) || !Number.isFinite(balance)) return;
+              totalsByDay.set(dayKey, (totalsByDay.get(dayKey) || 0) + balance);
+            });
+          });
+        }
+
+        if (isMounted) {
+          setWalletTrend(dayKeys.map((dayKey) => ({
+            dayKey,
+            balance: totalsByDay.has(dayKey) ? totalsByDay.get(dayKey)! : null,
+          })));
+        }
       } catch (error) {
         console.error('Failed to load daily captain wallet snapshots:', error);
         if (isMounted) setWalletTrend([]);
@@ -100,12 +116,10 @@ export const CaptainWalletCard: React.FC = () => {
     };
 
     void loadWalletHistory();
-
     return () => {
       isMounted = false;
-      unsubscribe();
     };
-  }, [dayKeys, firstDayKey, lastDayKey]);
+  }, [captainIds, dayKeys, firstDayKey, lastDayKey]);
 
   const walletSummary = useMemo(() => {
     const availableBalances = captains
