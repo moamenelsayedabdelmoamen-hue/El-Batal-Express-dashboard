@@ -1,6 +1,6 @@
 import React from 'react';
 import { BrowserRouter, Route, Navigate } from 'react-router-dom';
-import { CrashlyticsRoutes } from '@firebase/crashlytics/react-router';
+import { CrashlyticsRoutes } from 'firebase/crashlytics/react-router';
 import { app as firebaseApp } from './firebase/config';
 import { AuthProvider } from './contexts/AuthContext';
 import { ToastProvider } from './contexts/ToastContext';

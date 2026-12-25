@@ -1,4 +1,4 @@
-import { initializeApp, getApps, getApp, FirebaseApp } from '@firebase/app';
+import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
 import { getAuth, Auth, GoogleAuthProvider } from 'firebase/auth';
 import { getAnalytics, isSupported } from 'firebase/analytics';
 import { getPerformance, type FirebasePerformance } from 'firebase/performance';

@@ -20,7 +20,7 @@ import {
   applyActionCode,
   checkActionCode,
 } from 'firebase/auth';
-import { initializeApp, getApps, deleteApp } from '@firebase/app';
+import { initializeApp, getApps, deleteApp } from 'firebase/app';
 import { auth, db, firebaseConfig, isFirebaseConfigured, handleFirestoreError, OperationType } from '../firebase/config';
 import { COLLECTIONS } from './collections';
 import { AdminAccount, AdminRolePermission } from '../types';
