@@ -54,4 +54,4 @@ jobs:
       - name: Deploy captain notification and order dispatch Cloud Functions
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: >-
-          firebase deploy --only functions:sendCaptainPushNotification,functions:acceptOrder,functions:expireDeliveryOffer,functions:adminAssignCaptain,functions:adminDispatchOrder,functions:onOrderCreatedDispatch,functions:onOrderUpdatedDispatch,functions:retryNoCaptainOrdersWhenCaptainAvailable,functions:retryNoCaptainOrdersWhenCaptainScheduleChanges,functions:reassignOrderOffer,functions:sweepExpiredOrderOffers --project el-batal-express-956ae
+          firebase deploy --only functions:verifyAdminLoginTurnstile,functions:sendCaptainPushNotification,functions:acceptOrder,functions:expireDeliveryOffer,functions:adminAssignCaptain,functions:adminDispatchOrder,functions:onOrderCreatedDispatch,functions:onOrderUpdatedDispatch,functions:retryNoCaptainOrdersWhenCaptainAvailable,functions:retryNoCaptainOrdersWhenCaptainScheduleChanges,functions:reassignOrderOffer,functions:sweepExpiredOrderOffers --project el-batal-express-956ae
