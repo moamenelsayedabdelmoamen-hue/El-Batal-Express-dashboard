@@ -3,6 +3,7 @@ import { RestaurantService } from './restaurantService';
 import { CaptainService } from './captainService';
 import { OrderService } from './orderService';
 import { PaymentService, computePaymentRevenueMetrics } from './paymentService';
+import { getOrLoadCache } from './cacheService';
 
 export const EMPTY_STATS: DashboardStats = {
   totalRestaurants: 0,
@@ -29,6 +30,7 @@ export const DashboardService = {
     allPayments: Payment[];
     isLive: boolean;
   }> {
+    return getOrLoadCache('dashboard:overview', 5 * 60 * 1000, async () => {
     try {
       const [restaurantsRes, captainsRes, ordersRes, paymentsRes] = await Promise.all([
         RestaurantService.getAll(),
@@ -125,5 +127,6 @@ export const DashboardService = {
         isLive: false,
       };
     }
+    });
   },
 };
