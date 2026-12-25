@@ -13,11 +13,12 @@ import {
   reload,
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
-import { auth, db, isFirebaseConfigured, googleProvider } from '../firebase/config';
+import { auth, db, functions, isFirebaseConfigured, googleProvider } from '../firebase/config';
 import { AdminUser } from '../types';
 import { COLLECTIONS } from '../services/collections';
 import { setCachedGoogleToken } from '../services/googleSheetsService';
 import { AdminService } from '../services/adminService';
+import { httpsCallable } from 'firebase/functions';
 
 // List of authorized Super Admin emails who have direct admin access
 export const MASTER_ADMIN_EMAIL = 'moamen.elsayed.abdelmoamen@gmail.com';
@@ -43,7 +44,7 @@ interface AuthContextType {
   isAdmin: boolean;
   isMasterAdmin: boolean;
   claims: Record<string, any> | null;
-  login: (email: string, pass: string) => Promise<void>;
+  login: (email: string, pass: string, turnstileToken?: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
   loginAsDemoAdmin: () => void;
@@ -219,7 +220,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
-  const login = async (email: string, pass: string) => {
+  const login = async (email: string, pass: string, turnstileToken?: string) => {
     if (!isFirebaseConfigured) {
       // Preview-only demo login. This branch must never run against a configured production project.
       localStorage.setItem('elbatal_demo_admin_session', 'true');
@@ -243,6 +244,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!auth) {
       throw new Error('تعذر تهيئة Firebase Authentication. أعد تحميل الصفحة أو تحقق من إعدادات Firebase.');
     }
+
+    if (!turnstileToken) {
+      throw new Error('يرجى إكمال اختبار الحماية قبل تسجيل الدخول.');
+    }
+    if (!functions) {
+      throw new Error('خدمة التحقق الأمني غير متاحة حالياً. حاول مرة أخرى لاحقاً.');
+    }
+
+    // Verify the one-time Cloudflare token on the server before contacting Firebase Auth.
+    const verifyTurnstile = httpsCallable(functions, 'verifyAdminLoginTurnstile');
+    await verifyTurnstile({token: turnstileToken});
 
     // A real sign-in must clear any old preview flag and use a fresh verified ID token.
     localStorage.removeItem('elbatal_demo_admin_session');
