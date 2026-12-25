@@ -1,11 +1,7 @@
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
 import { getAuth, Auth, GoogleAuthProvider } from 'firebase/auth';
 import { getAnalytics, isSupported } from 'firebase/analytics';
-import {
-  getPerformance,
-  isSupported as isPerformanceSupported,
-  type FirebasePerformance,
-} from 'firebase/performance';
+import { getPerformance, type FirebasePerformance } from 'firebase/performance';
 import {
   initializeFirestore,
   getFirestore,
@@ -102,21 +98,14 @@ try {
   functions = getFunctions(app, 'us-central1');
 }
 
-// Initialize Firebase Performance Monitoring in supported browsers.
+// Initialize Firebase Performance Monitoring in the browser.
+// getPerformance handles SDK initialization and support checks internally.
 if (typeof window !== 'undefined' && isFirebaseConfigured) {
-  isPerformanceSupported()
-    .then((supported) => {
-      if (supported) {
-        try {
-          perf = getPerformance(app);
-        } catch (error) {
-          console.warn('Firebase Performance initialization notice:', error);
-        }
-      }
-    })
-    .catch((error) => {
-      console.warn('Firebase Performance support check notice:', error);
-    });
+  try {
+    perf = getPerformance(app);
+  } catch (error) {
+    console.warn('Firebase Performance initialization notice:', error);
+  }
 }
 
 // Google Workspace OAuth Scopes
