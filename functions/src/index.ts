@@ -4,6 +4,7 @@ import {getFirestore, FieldValue, GeoPoint} from "firebase-admin/firestore";
 import {getStorage} from "firebase-admin/storage";
 import {getMessaging} from "firebase-admin/messaging";
 import {setGlobalOptions} from "firebase-functions";
+import {defineSecret} from "firebase-functions/params";
 import * as logger from "firebase-functions/logger";
 import {
   onDocumentCreated,
@@ -44,6 +45,63 @@ import {
 
 initializeApp();
 setGlobalOptions({region: "us-central1", maxInstances: 10});
+
+const cloudflareTurnstileSecret = defineSecret("CLOUDFLARE_TURNSTILE_SECRET");
+
+/** Server-side Cloudflare challenge verification before admin email/password sign-in. */
+export const verifyAdminLoginTurnstile = onCall(
+  {region: "us-central1", secrets: [cloudflareTurnstileSecret]},
+  async (request) => {
+    const token = (request.data as {token?: unknown} | undefined)?.token;
+    if (typeof token !== "string" || token.length < 10 || token.length > 2048) {
+      throw new HttpsError("invalid-argument", "يرجى إكمال اختبار الحماية.");
+    }
+
+    const secret = cloudflareTurnstileSecret.value();
+    if (!secret) {
+      logger.error("Cloudflare Turnstile secret is not configured.");
+      throw new HttpsError("unavailable", "خدمة التحقق الأمني غير مهيأة حالياً.");
+    }
+
+    try {
+      const body = new URLSearchParams({secret, response: token});
+      if (request.rawRequest.ip) body.set("remoteip", request.rawRequest.ip);
+      const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+        method: "POST",
+        headers: {"content-type": "application/x-www-form-urlencoded"},
+        body,
+      });
+      if (!response.ok) {
+        throw new HttpsError("unavailable", "تعذر إتمام التحقق الأمني. حاول مرة أخرى.");
+      }
+
+      const result = await response.json() as {
+        success?: boolean;
+        action?: string;
+        hostname?: string;
+        "error-codes"?: string[];
+      };
+      if (result.success !== true || result.action !== "admin_login" ||
+          result.hostname !== "elbatalexpress.web.app") {
+        logger.warn("Cloudflare Turnstile rejected an admin login challenge.", {
+          success: result.success === true,
+          action: result.action,
+          hostname: result.hostname,
+          errorCodes: result["error-codes"] ?? [],
+        });
+        throw new HttpsError("permission-denied", "فشل التحقق الأمني. أعد المحاولة.");
+      }
+      return {success: true};
+    } catch (error) {
+      if (error instanceof HttpsError) throw error;
+      logger.error("Cloudflare Turnstile verification failed.", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw new HttpsError("unavailable", "تعذر الاتصال بخدمة التحقق الأمني. حاول مرة أخرى.");
+    }
+  }
+);
+
 
 /**
  * Close the previous Cairo business day with a server-read wallet balance.

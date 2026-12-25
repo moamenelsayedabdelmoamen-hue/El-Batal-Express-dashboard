@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Mail,
@@ -10,6 +10,28 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import appLogo from '../assets/images/elbatal_logo_1789202744301.jpg';
+import { isFirebaseConfigured } from '../firebase/config';
+
+const TURNSTILE_SITE_KEY = '0x4AAAAAAHAoH3kXkW31NUZD';
+
+type TurnstileApi = {
+  render: (container: HTMLElement, options: {
+    sitekey: string;
+    action: string;
+    callback: (token: string) => void;
+    'expired-callback'?: () => void;
+    'error-callback'?: () => void;
+    theme?: 'dark' | 'light' | 'auto';
+  }) => string;
+  reset: (widgetId?: string) => void;
+  remove: (widgetId: string) => void;
+};
+
+declare global {
+  interface Window {
+    turnstile?: TurnstileApi;
+  }
+}
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -20,6 +42,53 @@ export const LoginPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
+  const turnstileWidgetIdRef = useRef<string | null>(null);
+
+
+  useEffect(() => {
+    if (!isFirebaseConfigured) return;
+    let cancelled = false;
+    const renderWidget = () => {
+      if (cancelled || !window.turnstile || !turnstileContainerRef.current || turnstileWidgetIdRef.current) return;
+      turnstileWidgetIdRef.current = window.turnstile.render(turnstileContainerRef.current, {
+        sitekey: TURNSTILE_SITE_KEY,
+        action: 'admin_login',
+        theme: 'dark',
+        callback: (token) => setTurnstileToken(token),
+        'expired-callback': () => setTurnstileToken(''),
+        'error-callback': () => setTurnstileToken(''),
+      });
+    };
+
+    if (window.turnstile) {
+      renderWidget();
+    } else {
+      let script = document.querySelector<HTMLScriptElement>('script[data-turnstile-script="true"]');
+      const isNewScript = !script;
+      if (!script) {
+        script = document.createElement('script');
+        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        script.async = true;
+        script.defer = true;
+        script.dataset.turnstileScript = 'true';
+      }
+      script.addEventListener('load', renderWidget);
+      script.addEventListener('error', () => setError('تعذر تحميل اختبار الحماية. تحقق من اتصال الإنترنت ثم أعد تحميل الصفحة.'));
+      if (isNewScript) document.head.appendChild(script);
+      if (script.dataset.loaded === 'true' && window.turnstile) renderWidget();
+      script.addEventListener('load', () => { script!.dataset.loaded = 'true'; });
+    }
+
+    return () => {
+      cancelled = true;
+      if (turnstileWidgetIdRef.current && window.turnstile) {
+        window.turnstile.remove(turnstileWidgetIdRef.current);
+        turnstileWidgetIdRef.current = null;
+      }
+    };
+  }, []);
 
   // If already logged in and admin, redirect
   React.useEffect(() => {
@@ -45,7 +114,11 @@ export const LoginPage: React.FC = () => {
     setLoading(true);
 
     try {
-      await login(email, password);
+      if (isFirebaseConfigured && !turnstileToken) {
+        setError('يرجى إكمال اختبار الحماية قبل تسجيل الدخول.');
+        return;
+      }
+      await login(email, password, turnstileToken || undefined);
       navigate('/dashboard');
     } catch (err: any) {
       console.warn('Login issue:', err?.message || err);
@@ -64,6 +137,10 @@ export const LoginPage: React.FC = () => {
       }
 
       setError(message);
+      setTurnstileToken('');
+      if (turnstileWidgetIdRef.current && window.turnstile) {
+        window.turnstile.reset(turnstileWidgetIdRef.current);
+      }
     } finally {
       setLoading(false);
     }
@@ -152,9 +229,15 @@ export const LoginPage: React.FC = () => {
               </div>
             </div>
 
+            {isFirebaseConfigured && (
+              <div className="flex justify-center py-2" dir="ltr">
+                <div ref={turnstileContainerRef} aria-label="Cloudflare Turnstile security verification" />
+              </div>
+            )}
+
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || (isFirebaseConfigured && !turnstileToken)}
               className="w-full mt-2 py-3.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-zinc-950 font-black text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-60"
             >
               {loading ? (
