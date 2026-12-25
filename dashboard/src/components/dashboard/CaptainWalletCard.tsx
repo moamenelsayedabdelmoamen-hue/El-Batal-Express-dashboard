@@ -8,7 +8,7 @@ import { CaptainService } from '../../services/captainService';
 import { db, isFirebaseConfigured } from '../../firebase/config';
 
 interface WalletTrendPoint {
-  dayKey: string;
+  monthKey: string;
   balance: number | null;
 }
 
@@ -23,15 +23,19 @@ function getCairoDayKey(date: Date): string {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
-function getRecentCairoDayKeys(days: number): string[] {
-  const [year, month, day] = getCairoDayKey(new Date()).split('-').map(Number);
-  return Array.from({ length: days }, (_, index) => {
-    const date = new Date(Date.UTC(year, month - 1, day - (days - index - 1)));
-    return [
-      date.getUTCFullYear(),
-      String(date.getUTCMonth() + 1).padStart(2, '0'),
-      String(date.getUTCDate()).padStart(2, '0'),
-    ].join('-');
+function getRecentCairoMonthKeys(months: number): string[] {
+  const [year, month] = getCairoDayKey(new Date()).split('-').map(Number);
+  return Array.from({ length: months }, (_, index) => {
+    const date = new Date(Date.UTC(year, month - 1 - (months - index - 1), 1));
+    return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+  });
+}
+
+function formatMonth(monthKey: string): string {
+  const [year, month] = monthKey.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('ar-EG', {
+    month: 'short',
+    timeZone: 'UTC',
   });
 }
 
@@ -47,9 +51,9 @@ export const CaptainWalletCard: React.FC = () => {
   const [walletTrend, setWalletTrend] = useState<WalletTrendPoint[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
 
-  const dayKeys = useMemo(() => getRecentCairoDayKeys(7), []);
-  const firstDayKey = dayKeys[0];
-  const lastDayKey = dayKeys[dayKeys.length - 1];
+  const monthKeys = useMemo(() => getRecentCairoMonthKeys(6), []);
+  const firstDayKey = `${monthKeys[0]}-01`;
+  const lastDayKey = getCairoDayKey(new Date());
   const captainIdsKey = useMemo(
     () => captains.map((captain) => captain.id).filter(Boolean).sort().join('|'),
     [captains]
@@ -79,7 +83,7 @@ export const CaptainWalletCard: React.FC = () => {
 
       setHistoryLoading(true);
       try {
-        const totalsByDay = new Map<string, number>();
+        const latestByCaptainAndMonth = new Map<string, Map<string, { dayKey: string; balance: number }>>();
 
         // Read only the latest seven closing snapshots per captain. This uses the
         // existing per-captain rules and avoids a broad collection-group query.
@@ -100,18 +104,33 @@ export const CaptainWalletCard: React.FC = () => {
             snapshot.forEach((walletDoc) => {
               const data = walletDoc.data();
               const dayKey = typeof data.dayKey === 'string' ? data.dayKey : walletDoc.id;
+              const monthKey = dayKey.slice(0, 7);
               const rawBalance = data.balanceAtClose ?? data.closingBalance;
               const balance = Number(rawBalance);
-              if (!dayKeys.includes(dayKey) || !Number.isFinite(balance)) return;
-              totalsByDay.set(dayKey, (totalsByDay.get(dayKey) || 0) + balance);
+              if (!monthKeys.includes(monthKey) || !/^\\d{4}-\\d{2}-\\d{2}$/.test(dayKey) || !Number.isFinite(balance)) return;
+
+              // Results are ordered newest first, so the first snapshot for a
+              // captain in each month is that month's latest available closing balance.
+              let captainMonths = latestByCaptainAndMonth.get(captainId);
+              if (!captainMonths) {
+                captainMonths = new Map();
+                latestByCaptainAndMonth.set(captainId, captainMonths);
+              }
+              if (!captainMonths.has(monthKey)) captainMonths.set(monthKey, { dayKey, balance });
             });
           });
         }
 
         if (isMounted) {
-          setWalletTrend(dayKeys.map((dayKey) => ({
-            dayKey,
-            balance: totalsByDay.has(dayKey) ? totalsByDay.get(dayKey)! : null,
+          const totalsByMonth = new Map<string, number>();
+          latestByCaptainAndMonth.forEach((captainMonths) => {
+            captainMonths.forEach(({ balance }, monthKey) => {
+              totalsByMonth.set(monthKey, (totalsByMonth.get(monthKey) || 0) + balance);
+            });
+          });
+          setWalletTrend(monthKeys.map((monthKey) => ({
+            monthKey,
+            balance: totalsByMonth.has(monthKey) ? totalsByMonth.get(monthKey)! : null,
           })));
         }
       } catch (error) {
@@ -126,7 +145,7 @@ export const CaptainWalletCard: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [captainIds, dayKeys, firstDayKey, lastDayKey]);
+  }, [captainIds, monthKeys, firstDayKey, lastDayKey]);
 
   const walletSummary = useMemo(() => {
     const availableBalances = captains
@@ -170,7 +189,7 @@ export const CaptainWalletCard: React.FC = () => {
             </p>
           </div>
 
-          <div className="w-24 h-14 shrink-0" dir="ltr" aria-label="اتجاه إجمالي أرصدة المحافظ خلال آخر 7 أيام">
+          <div className="w-24 h-14 shrink-0" dir="ltr" aria-label="اتجاه إجمالي أرصدة المحافظ خلال آخر 6 أشهر">
             {hasTrendData ? (
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={walletTrend} margin={{ top: 3, right: 0, left: 0, bottom: 0 }}>
@@ -188,7 +207,7 @@ export const CaptainWalletCard: React.FC = () => {
                       fontSize: '11px',
                       color: '#f4f4f5',
                     }}
-                    labelFormatter={(label) => String(label)}
+                    labelFormatter={(label) => formatMonth(String(label))}
                     formatter={(value: unknown) => [
                       `${formatMoney(Number(value || 0))} ج.م`,
                       'إجمالي الأرصدة',
@@ -207,7 +226,7 @@ export const CaptainWalletCard: React.FC = () => {
               </ResponsiveContainer>
             ) : (
               <div className="h-full flex items-center justify-center text-[10px] text-zinc-600 text-center">
-                {historyLoading ? 'تحميل...' : 'سيظهر الاتجاه بعد أول إغلاق يومي'}
+                {historyLoading ? 'تحميل...' : 'سيظهر الاتجاه بعد توفر إغلاقات شهرية'}
               </div>
             )}
           </div>
