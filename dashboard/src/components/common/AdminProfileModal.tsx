@@ -36,18 +36,7 @@ export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [isPhotoUploading, setIsPhotoUploading] = useState(false);
 
-  // Only render browser-generated previews and HTTPS profile image URLs.
-  // Reject javascript:, data:, and other schemes before assigning an image source.
-  const candidatePhotoUrl = photoPreview || user?.photoURL || '';
-  const displayedPhotoUrl = (() => {
-    if (candidatePhotoUrl.startsWith('blob:')) return candidatePhotoUrl;
-    try {
-      const parsed = new URL(candidatePhotoUrl);
-      return parsed.protocol === 'https:' ? parsed.href : '';
-    } catch {
-      return '';
-    }
-  })();
+  const [remotePhotoPreview, setRemotePhotoPreview] = useState<string | null>(null);
 
   useEffect(() => {
     if (!selectedPhoto) { setPhotoPreview(null); return; }
@@ -55,6 +44,51 @@ export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({
     setPhotoPreview(previewUrl);
     return () => URL.revokeObjectURL(previewUrl);
   }, [selectedPhoto]);
+
+  // Download the stored avatar and render only a browser-generated blob URL.
+  // Never pass the account's persisted URL directly to an HTML element.
+  useEffect(() => {
+    const photoUrl = user?.photoURL;
+    if (!photoUrl || selectedPhoto) {
+      setRemotePhotoPreview(null);
+      return;
+    }
+
+    let objectUrl: string | null = null;
+    const controller = new AbortController();
+
+    const loadAvatar = async () => {
+      try {
+        const parsed = new URL(photoUrl);
+        if (
+          parsed.protocol !== 'https:' ||
+          !['firebasestorage.googleapis.com', 'storage.googleapis.com'].includes(parsed.hostname)
+        ) return;
+
+        const response = await fetch(parsed.href, {
+          signal: controller.signal,
+          mode: 'cors',
+          credentials: 'omit',
+        });
+        if (!response.ok) return;
+        const imageBlob = await response.blob();
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(imageBlob.type)) return;
+
+        objectUrl = URL.createObjectURL(imageBlob);
+        setRemotePhotoPreview(objectUrl);
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          console.warn('Could not load admin profile photo preview:', err);
+        }
+      }
+    };
+
+    void loadAvatar();
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [user?.photoURL, selectedPhoto]);
 
   const handlePhotoUpload = async () => {
     if (!selectedPhoto) return;
@@ -203,7 +237,7 @@ export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({
         <div className="flex items-center gap-4 rounded-2xl border border-zinc-800/60 bg-zinc-900/40 p-4">
           <div className="w-20 h-20 rounded-2xl overflow-hidden shrink-0 border border-amber-500/40 bg-zinc-950 flex items-center justify-center">
             {(photoPreview || user?.photoURL) ? (
-              <img src={displayedPhotoUrl} alt="الصورة الشخصية لمسؤول النظام" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+              <img src={photoPreview || remotePhotoPreview || ''} alt="الصورة الشخصية لمسؤول النظام" className="w-full h-full object-cover" />
             ) : (
               <User className="w-8 h-8 text-zinc-500" />
             )}
