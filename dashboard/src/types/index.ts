@@ -26,6 +26,7 @@ export interface AdminUser {
   uid: string;
   email: string | null;
   displayName: string | null;
+  photoURL?: string | null;
   role: UserRole;
   isAdmin: boolean;
   isMasterAdmin?: boolean;

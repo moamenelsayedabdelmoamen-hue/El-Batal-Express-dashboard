@@ -225,8 +225,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
             title="الملف التعريفي لمسؤول النظام (تعديل كلمة السر)"
           >
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center font-black text-sm shrink-0">
-                {user?.displayName ? user.displayName.charAt(0) : 'م'}
+              <div className="w-9 h-9 rounded-lg overflow-hidden bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center font-black text-sm shrink-0">
+                {user?.photoURL ? (
+                  <img src={user.photoURL} alt="" className="w-full h-full object-cover" />
+                ) : (
+                  user?.displayName ? user.displayName.charAt(0) : 'م'
+                )}
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-bold text-zinc-100 group-hover:text-amber-400 transition-colors truncate">

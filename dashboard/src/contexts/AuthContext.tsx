@@ -19,6 +19,8 @@ import { COLLECTIONS } from '../services/collections';
 import { setCachedGoogleToken } from '../services/googleSheetsService';
 import { AdminService } from '../services/adminService';
 import { httpsCallable } from 'firebase/functions';
+import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
+import { storage } from '../firebase/config';
 
 // List of authorized Super Admin emails who have direct admin access
 export const MASTER_ADMIN_EMAIL = 'moamen.elsayed.abdelmoamen@gmail.com';
@@ -50,6 +52,7 @@ interface AuthContextType {
   loginAsDemoAdmin: () => void;
   updateDisplayName: (newName: string) => Promise<void>;
   changePassword: (newPassword: string) => Promise<{ success: boolean; resetEmailSent?: boolean }>;
+  updateProfilePhoto: (file: File | null) => Promise<void>;
   resendVerificationEmail: () => Promise<void>;
   checkVerificationStatus: () => Promise<boolean>;
 }
@@ -173,6 +176,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               uid: firebaseUser.uid,
               email: firebaseUser.email,
               displayName: firebaseUser.displayName || (hasAdminClaim ? 'مسؤول النظام' : 'مستخدم'),
+              photoURL: firebaseUser.photoURL || null,
               role: hasAdminClaim ? 'admin' : 'user',
               isAdmin: hasAdminClaim,
               isMasterAdmin: isMaster,
@@ -301,6 +305,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       uid: cred.user.uid,
       email: cred.user.email,
       displayName: cred.user.displayName || 'مسؤول النظام',
+      photoURL: cred.user.photoURL || null,
       role: 'admin',
       isAdmin: true,
       isMasterAdmin: isMaster,
@@ -359,6 +364,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       uid: cred.user.uid,
       email: cred.user.email,
       displayName: cred.user.displayName || 'مسؤول النظام',
+      photoURL: cred.user.photoURL || null,
       role: hasAdminClaim ? 'admin' : 'user',
       isAdmin: hasAdminClaim,
       isMasterAdmin: isMaster,
@@ -466,6 +472,40 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { success: true };
   };
 
+  const updateProfilePhoto = async (file: File | null): Promise<void> => {
+    if (!auth?.currentUser || !user?.uid || !storage) {
+      throw new Error('يجب تسجيل الدخول بحساب مسؤول حقيقي لرفع الصورة.');
+    }
+    const currentUser = auth.currentUser;
+    if (file) {
+      if (!file.type.match(/^image\/(jpeg|png|webp)$/)) {
+        throw new Error('صيغة الصورة يجب أن تكون JPG أو PNG أو WEBP.');
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        throw new Error('حجم الصورة يجب ألا يتجاوز 5 ميجابايت.');
+      }
+      const extension = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+      const path = `admins/${currentUser.uid}/profile/avatar.${extension}`;
+      const imageRef = storageRef(storage, path);
+      await uploadBytes(imageRef, file, { contentType: file.type, cacheControl: 'public,max-age=3600' });
+      const photoURL = await getDownloadURL(imageRef);
+      await updateProfile(currentUser, { photoURL });
+      setUser((prev) => (prev ? { ...prev, photoURL } : null));
+      return;
+    }
+
+    const previousPhoto = currentUser.photoURL;
+    await updateProfile(currentUser, { photoURL: null });
+    setUser((prev) => (prev ? { ...prev, photoURL: null } : null));
+    if (previousPhoto) {
+      const match = previousPhoto.match(/\/o\/(.*?)\?/);
+      if (match?.[1]) {
+        try { await deleteObject(storageRef(storage, decodeURIComponent(match[1]))); }
+        catch (error) { console.warn('Could not remove previous admin avatar:', error); }
+      }
+    }
+  };
+
   const resendVerificationEmail = async (): Promise<void> => {
     if (auth?.currentUser) {
       await sendEmailVerification(auth.currentUser);
@@ -513,6 +553,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loginAsDemoAdmin,
         updateDisplayName,
         changePassword,
+        updateProfilePhoto,
         resendVerificationEmail,
         checkVerificationStatus,
       }}

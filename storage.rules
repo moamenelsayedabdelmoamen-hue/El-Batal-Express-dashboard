@@ -351,6 +351,17 @@ service firebase.storage {
       allow delete: if isCaptainNotificationAdmin();
     }
 
+    // Admin profile avatars: each verified active admin manages only their own avatar.
+    match /admins/{adminId}/profile/{fileName} {
+      allow read: if isAdmin() && request.auth.uid == adminId
+        && fileName.matches('^avatar[.](jpg|png|webp)$');
+      allow create, update: if isAdmin()
+        && request.auth.uid == adminId
+        && fileName.matches('^avatar[.](jpg|png|webp)$')
+        && isValidImageUpload();
+      allow delete: if isAdmin() && request.auth.uid == adminId
+        && fileName.matches('^avatar[.](jpg|png|webp)$');
+    }
     // 5. Default zero-trust deny for all other paths
     match /{allPaths=**} {
       allow read, write: if false;
