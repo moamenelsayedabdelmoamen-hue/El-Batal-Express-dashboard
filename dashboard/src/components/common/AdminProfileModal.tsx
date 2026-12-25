@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   X,
   User,
@@ -33,28 +33,57 @@ export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedPhoto, setSelectedPhoto] = useState<File | null>(null);
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [isPhotoUploading, setIsPhotoUploading] = useState(false);
+  const avatarCanvasRef = useRef<HTMLCanvasElement>(null);
 
-  // Only render browser-generated previews and HTTPS profile image URLs.
-  // Reject javascript:, data:, and other schemes before assigning an image source.
-  const candidatePhotoUrl = photoPreview || user?.photoURL || '';
-  const displayedPhotoUrl = (() => {
-    if (candidatePhotoUrl.startsWith('blob:')) return candidatePhotoUrl;
-    try {
-      const parsed = new URL(candidatePhotoUrl);
-      return parsed.protocol === 'https:' ? parsed.href : '';
-    } catch {
-      return '';
-    }
-  })();
-
+  // Paint uploaded or stored avatars onto a canvas, avoiding DOM image URL sinks.
   useEffect(() => {
-    if (!selectedPhoto) { setPhotoPreview(null); return; }
-    const previewUrl = URL.createObjectURL(selectedPhoto);
-    setPhotoPreview(previewUrl);
-    return () => URL.revokeObjectURL(previewUrl);
-  }, [selectedPhoto]);
+    const canvas = avatarCanvasRef.current;
+    if (!canvas) return;
+
+    let cancelled = false;
+    const paintAvatar = async () => {
+      try {
+        let imageBlob: Blob | null = selectedPhoto;
+
+        if (!imageBlob && user?.photoURL) {
+          const parsed = new URL(user.photoURL);
+          if (
+            parsed.protocol !== 'https:' ||
+            !['firebasestorage.googleapis.com', 'storage.googleapis.com'].includes(parsed.hostname)
+          ) return;
+
+          const response = await fetch(parsed.href, { mode: 'cors', credentials: 'omit' });
+          if (!response.ok) return;
+          imageBlob = await response.blob();
+        }
+
+        if (!imageBlob || !['image/jpeg', 'image/png', 'image/webp'].includes(imageBlob.type)) return;
+        const bitmap = await createImageBitmap(imageBlob);
+        if (cancelled) {
+          bitmap.close();
+          return;
+        }
+
+        const context = canvas.getContext('2d');
+        if (context) {
+          const side = Math.min(bitmap.width, bitmap.height);
+          const sx = (bitmap.width - side) / 2;
+          const sy = (bitmap.height - side) / 2;
+          canvas.width = 160;
+          canvas.height = 160;
+          context.clearRect(0, 0, 160, 160);
+          context.drawImage(bitmap, sx, sy, side, side, 0, 0, 160, 160);
+        }
+        bitmap.close();
+      } catch (err) {
+        if (!cancelled) console.warn('Could not render admin profile photo preview:', err);
+      }
+    };
+
+    void paintAvatar();
+    return () => { cancelled = true; };
+  }, [selectedPhoto, user?.photoURL]);
 
   const handlePhotoUpload = async () => {
     if (!selectedPhoto) return;
@@ -202,8 +231,8 @@ export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({
         {/* Admin profile photo */}
         <div className="flex items-center gap-4 rounded-2xl border border-zinc-800/60 bg-zinc-900/40 p-4">
           <div className="w-20 h-20 rounded-2xl overflow-hidden shrink-0 border border-amber-500/40 bg-zinc-950 flex items-center justify-center">
-            {(photoPreview || user?.photoURL) ? (
-              <img src={displayedPhotoUrl} alt="الصورة الشخصية لمسؤول النظام" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+            {(selectedPhoto || user?.photoURL) ? (
+              <canvas ref={avatarCanvasRef} aria-label="معاينة الصورة الشخصية لمسؤول النظام" className="w-full h-full object-cover" />
             ) : (
               <User className="w-8 h-8 text-zinc-500" />
             )}
