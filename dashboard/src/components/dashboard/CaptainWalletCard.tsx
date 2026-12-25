@@ -106,7 +106,7 @@ export const CaptainWalletCard: React.FC = () => {
               const monthKey = dayKey.slice(0, 7);
               const rawBalance = data.balanceAtClose ?? data.closingBalance;
               const balance = Number(rawBalance);
-              if (!monthKeys.includes(monthKey) || !/^\\d{4}-\\d{2}-\\d{2}$/.test(dayKey) || !Number.isFinite(balance)) return;
+              if (!monthKeys.includes(monthKey) || !/^\d{4}-\d{2}-\d{2}$/.test(dayKey) || !Number.isFinite(balance)) return;
 
               // Results are ordered newest first, so the first snapshot for a
               // captain in each month is that month's latest available closing balance.
