@@ -1,5 +1,7 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Route, Navigate } from 'react-router-dom';
+import { CrashlyticsRoutes } from '@firebase/crashlytics/react-router';
+import { app as firebaseApp } from './firebase/config';
 import { AuthProvider } from './contexts/AuthContext';
 import { ToastProvider } from './contexts/ToastContext';
 import { NotificationProvider } from './contexts/NotificationContext';
@@ -47,7 +49,7 @@ export default function App() {
                 </div>
               }
             >
-              <Routes>
+              <CrashlyticsRoutes firebaseApp={firebaseApp}>
                 {/* Public Brand & Verification Routes (No Authentication Required) */}
                 <Route path="/" element={<Navigate to="/home" replace />} />
                 <Route path="/home" element={<LandingPage />} />
@@ -87,7 +89,7 @@ export default function App() {
 
                 {/* Fallback redirects to public landing page */}
                 <Route path="*" element={<Navigate to="/home" replace />} />
-              </Routes>
+              </CrashlyticsRoutes>
             </React.Suspense>
           </NotificationProvider>
         </ToastProvider>
