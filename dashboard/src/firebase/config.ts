@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import { getStorage, FirebaseStorage } from 'firebase/storage';
 import { getFunctions, Functions } from 'firebase/functions';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider, type AppCheck } from 'firebase/app-check';
 import firebaseAppletConfig from '../../../firebase-applet-config.json';
 
 // Silence internal @firebase/firestore connection retry / offline notices so they do not trigger console error monitors
@@ -45,9 +46,27 @@ let db: Firestore;
 let storage: FirebaseStorage;
 let functions: Functions;
 export let perf: FirebasePerformance | null = null;
+export let appCheck: AppCheck | null = null;
+
+const recaptchaEnterpriseSiteKey = import.meta.env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY as string | undefined;
 
 try {
   app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+
+  // App Check protects direct Firebase AI Logic requests. The site key is public
+  // configuration supplied at build time; never put a secret key in the web bundle.
+  if (recaptchaEnterpriseSiteKey) {
+    if (import.meta.env.DEV && typeof self !== 'undefined') {
+      (self as typeof self & { FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean }).FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+    }
+    appCheck = initializeAppCheck(app, {
+      provider: new ReCaptchaEnterpriseProvider(recaptchaEnterpriseSiteKey),
+      isTokenAutoRefreshEnabled: true,
+    });
+  } else if (import.meta.env.PROD) {
+    console.warn('Firebase App Check is not initialized: VITE_RECAPTCHA_ENTERPRISE_SITE_KEY is missing.');
+  }
+
   auth = getAuth(app);
 
   // Initialize Analytics in browser if supported
