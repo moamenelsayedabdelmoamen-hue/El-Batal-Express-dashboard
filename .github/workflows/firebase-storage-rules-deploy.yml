@@ -1,0 +1,41 @@
+name: Deploy Firebase Storage Rules
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "storage.rules"
+      - "firebase.json"
+      - ".github/workflows/firebase-storage-rules-deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firebase-storage-rules-production
+  cancel-in-progress: false
+
+jobs:
+  deploy-storage-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_EL_BATAL_EXPRESS_956AE }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools
+
+      - name: Deploy Firebase Storage rules only
+        run: firebase deploy --only storage --project el-batal-express-956ae --non-interactive
