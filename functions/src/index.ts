@@ -24,6 +24,7 @@ import {CaptainApprovalServerService} from "./captainApprovalService.js";
 import {ManualSubscriptionsServerService} from "./manualSubscriptionsService.js";
 import {OrderServerService} from "./ordersService.js";
 import {getCairoTimeContext, getCaptainShiftKeyAtTime, isCaptainInActiveShift} from "./shifts.js";
+import {generateBatalAiAnswer} from "./aiAssistant.js";
 import {DomainHttpsError, ReassignTaskPayload} from "./types.js";
 import {
   assertMerchantAndSubscriptionValid,
@@ -581,6 +582,34 @@ async function requireAdminUid(
     throw mapError(err);
   }
 }
+
+const alibabaQwenApiKey = defineSecret("ALIBABA_QWEN_API_KEY");
+
+/**
+ * Admin-only callable endpoint for the Batal Express AI assistant.
+ * Business context is intentionally not fetched from Firestore in this first
+ * safe integration step; only explicitly supplied, bounded context is sent.
+ */
+export const askBatalAI = onCall(
+  {
+    region: "us-central1",
+    timeoutSeconds: 45,
+    memory: "256MiB",
+    maxInstances: 3,
+    secrets: [alibabaQwenApiKey],
+  },
+  async (request) => {
+    await requireAdminUid(
+      request.auth?.uid,
+      (request.auth?.token ?? {}) as Record<string, unknown>
+    );
+    const payload = (request.data ?? {}) as Record<string, unknown>;
+    return generateBatalAiAnswer(
+      {message: payload.message, context: payload.context},
+      alibabaQwenApiKey.value()
+    );
+  }
+);
 
 /**
  * Admin-only push notification sender for approved captains.
