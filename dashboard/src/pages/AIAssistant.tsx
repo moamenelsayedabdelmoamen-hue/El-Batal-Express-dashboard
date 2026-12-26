@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Bot, Send, Sparkles, Plus, ShieldCheck, AlertCircle, Loader2, UserRound } from 'lucide-react';
-import { createAssistantChat, sendAssistantMessage } from '../services/aiAssistantService';
+import { sendAssistantMessage } from '../services/aiAssistantService';
 
 type ChatMessage = {
   id: number;
@@ -26,7 +26,6 @@ export const AIAssistantPage: React.FC = () => {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const chatRef = useRef<ReturnType<typeof createAssistantChat> | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -34,17 +33,12 @@ export const AIAssistantPage: React.FC = () => {
   }, [messages, loading]);
 
   const resetChat = () => {
-    try {
-      chatRef.current = createAssistantChat();
-      setMessages([{
-        id: Date.now(),
-        role: 'assistant',
-        text: 'بدأنا محادثة جديدة. اسألني عن التشغيل أو التوصيل أو التقارير.',
-      }]);
-      setError('');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر تهيئة المساعد.');
-    }
+    setMessages([{
+      id: Date.now(),
+      role: 'assistant',
+      text: 'بدأنا محادثة جديدة. اسألني عن التشغيل أو التوصيل أو التقارير.',
+    }]);
+    setError('');
   };
 
   const send = async (value = input) => {
@@ -56,8 +50,7 @@ export const AIAssistantPage: React.FC = () => {
     setLoading(true);
 
     try {
-      if (!chatRef.current) chatRef.current = createAssistantChat();
-      const answer = await sendAssistantMessage(chatRef.current, question);
+      const answer = await sendAssistantMessage(question);
       setMessages((current) => [...current, { id: Date.now() + 1, role: 'assistant', text: answer }]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'حدث خطأ أثناء الاتصال بالمساعد.');
@@ -98,7 +91,7 @@ export const AIAssistantPage: React.FC = () => {
           </div>
           <div className="min-w-0 flex-1">
             <p className="font-bold text-zinc-100">مساعد البطل</p>
-            <p className="text-xs text-zinc-500">Gemini عبر Firebase AI Logic</p>
+            <p className="text-xs text-zinc-500">Qwen عبر خادم البطل الآمن</p>
           </div>
           <span className="rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-400">تجريبي</span>
         </div>
