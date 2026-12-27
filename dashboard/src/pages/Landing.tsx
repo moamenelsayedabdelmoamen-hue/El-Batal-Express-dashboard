@@ -87,8 +87,15 @@ export const LandingPage: React.FC = () => {
       let ticking = false;
       const updateParallax = () => {
         if (!heroImage) return;
-        const offset = Math.min(Math.max(window.scrollY, 0) * 0.12, 64);
-        heroImage.style.transform = `translate3d(0, ${offset}px, 0) scale(1.06)`;
+        // Use the hero's viewport position so nested scroll containers work too.
+        const heroTop = hero.getBoundingClientRect().top;
+        const offset = Math.max(-24, Math.min(72, -heroTop * 0.16));
+        // Keep the JS fallback in control when CSS scroll timelines are supported.
+        heroImage.style.setProperty(
+          'transform',
+          `translate3d(0, ${offset}px, 0) scale(1.07)`,
+          'important',
+        );
         ticking = false;
       };
       const onScroll = () => {
@@ -98,11 +105,15 @@ export const LandingPage: React.FC = () => {
         }
       };
       window.addEventListener('scroll', onScroll, { passive: true });
+      document.addEventListener('scroll', onScroll, { passive: true, capture: true });
+      window.addEventListener('resize', onScroll, { passive: true });
       updateParallax();
 
       return () => {
         observer.disconnect();
         window.removeEventListener('scroll', onScroll);
+        document.removeEventListener('scroll', onScroll, true);
+        window.removeEventListener('resize', onScroll);
         if (heroImage) heroImage.style.removeProperty('transform');
       };
     }
