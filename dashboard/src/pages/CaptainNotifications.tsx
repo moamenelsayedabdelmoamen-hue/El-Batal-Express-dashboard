@@ -43,13 +43,28 @@ interface DeliveryLog {
   errorCode?: string | null;
 }
 
+async function isSupportedRasterImage(file: File): Promise<boolean> {
+  try {
+    const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+    const isJpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const isPng = bytes.length >= 8 &&
+      bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+      bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a;
+    const isWebp = bytes.length >= 12 &&
+      String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' &&
+      String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP';
+    return isJpeg || isPng || isWebp;
+  } catch {
+    return false;
+  }
+}
+
 export const CaptainNotificationsPage: React.FC = () => {
   const [audience, setAudience] = useState<Audience>('all');
   const [captainId, setCaptainId] = useState('');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [imageFile, setImageFile] = useState<File | null>(null);
-  const [imagePreview, setImagePreview] = useState('');
   const [captains, setCaptains] = useState<CaptainOption[]>([]);
   const [loadingCaptains, setLoadingCaptains] = useState(true);
   const [sending, setSending] = useState(false);
@@ -63,11 +78,6 @@ export const CaptainNotificationsPage: React.FC = () => {
   const [selectedLog, setSelectedLog] = useState<NotificationLog | null>(null);
   const [deliveryLogs, setDeliveryLogs] = useState<DeliveryLog[]>([]);
   const [detailsLoading, setDetailsLoading] = useState(false);
-
-  useEffect(() => {
-    if (!imagePreview) return;
-    return () => URL.revokeObjectURL(imagePreview);
-  }, [imagePreview]);
 
   useEffect(() => {
     let active = true;
@@ -186,7 +196,7 @@ export const CaptainNotificationsPage: React.FC = () => {
       let imageUrl: string | undefined;
       if (imageFile) {
         const extension = imageFile.type === 'image/png' ? 'png' : imageFile.type === 'image/webp' ? 'webp' : 'jpg';
-        const imagePath = `captain_notifications/${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`;
+        const imagePath = `captain_notifications/${Date.now()}-${crypto.randomUUID()}.${extension}`;
         const uploadedImage = await uploadBytes(storageRef(storage, imagePath), imageFile, { contentType: imageFile.type });
         imageUrl = await getDownloadURL(uploadedImage.ref);
       }
@@ -302,41 +312,46 @@ export const CaptainNotificationsPage: React.FC = () => {
               id="push-image"
               type="file"
               accept="image/jpeg,image/png,image/webp"
-              onChange={(event) => {
-                const file = event.target.files?.[0] ?? null;
+              onChange={async (event) => {
+                const input = event.currentTarget;
+                const file = input.files?.[0] ?? null;
                 if (!file) {
                   setImageFile(null);
-                  setImagePreview('');
                   return;
                 }
                 if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
                   setError('اختر صورة بصيغة JPG أو PNG أو WEBP فقط.');
-                  event.target.value = '';
+                  input.value = '';
                   return;
                 }
                 if (file.size > 5 * 1024 * 1024) {
                   setError('حجم صورة الإشعار يجب ألا يتجاوز 5 ميجابايت.');
-                  event.target.value = '';
+                  input.value = '';
+                  return;
+                }
+                if (!(await isSupportedRasterImage(file))) {
+                  setError('محتوى الملف لا يطابق صورة JPG أو PNG أو WEBP صالحة.');
+                  input.value = '';
+                  setImageFile(null);
                   return;
                 }
                 setError('');
                 setImageFile(file);
-                setImagePreview(URL.createObjectURL(file));
                 setResult(null);
               }}
               className="block w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-3 text-sm text-zinc-300 file:ml-3 file:rounded-lg file:border-0 file:bg-amber-500 file:px-3 file:py-2 file:font-bold file:text-zinc-950"
             />
             <p className="text-xs text-zinc-500">JPG أو PNG أو WEBP — بحد أقصى 5 ميجابايت.</p>
-            {imagePreview && (
+            {imageFile && (
               <div className="flex items-start gap-3 rounded-xl border border-zinc-800 bg-zinc-900/60 p-3">
-                <img src={imagePreview} alt="معاينة صورة الإشعار" className="h-28 w-28 rounded-lg object-cover" />
+                <ImageIcon className="h-8 w-8 shrink-0 text-amber-400" />
                 <div className="min-w-0 flex-1">
-                  <p className="break-all text-xs text-zinc-300">{imageFile?.name}</p>
+                  <p className="break-all text-xs text-zinc-300">{imageFile.name}</p>
+                  <p className="mt-1 text-xs text-zinc-500">{(imageFile.size / (1024 * 1024)).toFixed(2)} MB</p>
                   <button
                     type="button"
                     onClick={() => {
                       setImageFile(null);
-                      setImagePreview('');
                       const input = document.getElementById('push-image') as HTMLInputElement | null;
                       if (input) input.value = '';
                     }}
