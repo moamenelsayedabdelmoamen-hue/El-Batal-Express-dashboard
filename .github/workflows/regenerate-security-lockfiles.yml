@@ -1,0 +1,118 @@
+name: Regenerate security dependency lockfiles
+
+on:
+  push:
+    branches:
+      - "security/dependabot-fixes"
+    paths:
+      - "package.json"
+      - "dashboard/package.json"
+      - "functions/package.json"
+      - ".github/workflows/regenerate-security-lockfiles.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  refresh-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out security branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Regenerate root lockfile
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Regenerate dashboard lockfile
+        working-directory: dashboard
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Regenerate Functions lockfile
+        working-directory: functions
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Install root dependencies from lockfile
+        run: npm ci --no-audit --no-fund
+
+      - name: Install dashboard dependencies from lockfile
+        working-directory: dashboard
+        run: npm ci --no-audit --no-fund
+
+      - name: Install Functions dependencies from lockfile
+        working-directory: functions
+        run: npm ci --no-audit --no-fund
+
+      - name: Build root application
+        run: npm run build
+
+      - name: Build deployed dashboard
+        working-directory: dashboard
+        run: npm run build
+
+      - name: Run Cloud Functions build and tests
+        working-directory: functions
+        run: npm test
+
+      - name: Verify patched dependency versions
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+
+          const checks = [
+            ['package-lock.json', {
+              'node_modules/websocket-driver': '0.8.3',
+              'node_modules/ws': '8.23.0',
+              'node_modules/es-toolkit': '1.53.1',
+              'node_modules/@grpc/grpc-js': '1.14.7',
+              'node_modules/semver': '6.3.2',
+              'node_modules/react-router': '7.18.8'
+            }],
+            ['dashboard/package-lock.json', {
+              'node_modules/websocket-driver': '0.8.3',
+              'node_modules/ws': '8.23.0',
+              'node_modules/es-toolkit': '1.53.1',
+              'node_modules/@grpc/grpc-js': '1.14.7',
+              'node_modules/semver': '6.3.2',
+              'node_modules/react-router': '7.18.8'
+            }],
+            ['functions/package-lock.json', {
+              'node_modules/websocket-driver': '0.8.3',
+              'node_modules/cross-spawn': '7.1.2',
+              'node_modules/minimatch': '11.0.10'
+            }]
+          ];
+
+          let failed = false;
+          for (const [file, expected] of checks) {
+            const lock = JSON.parse(fs.readFileSync(file, 'utf8'));
+            for (const [dependencyPath, version] of Object.entries(expected)) {
+              const actual = lock.packages?.[dependencyPath]?.version;
+              if (actual !== version) {
+                console.error(`${file}: ${dependencyPath} expected ${version}, got ${actual ?? 'missing'}`);
+                failed = true;
+              } else {
+                console.log(`OK ${file}: ${dependencyPath}@${actual}`);
+              }
+            }
+          }
+          if (failed) process.exit(1);
+          NODE
+
+      - name: Commit regenerated lockfiles
+        env:
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json dashboard/package-lock.json functions/package-lock.json
+          if git diff --cached --quiet; then
+            echo "Lockfiles are already current."
+          else
+            git commit -m "fix(deps): regenerate patched security lockfiles"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
