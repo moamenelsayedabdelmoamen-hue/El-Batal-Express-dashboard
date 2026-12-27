@@ -689,6 +689,7 @@ export const OrderService = {
         code?: unknown;
         message?: unknown;
         details?: unknown;
+        customData?: unknown;
       };
       const code = typeof callableError?.code === 'string'
         ? callableError.code
@@ -696,22 +697,35 @@ export const OrderService = {
       const message = typeof callableError?.message === 'string'
         ? callableError.message
         : 'تعذر تأكيد بيانات الطلب.';
-      const details = callableError?.details &&
-        typeof callableError.details === 'object'
-        ? callableError.details as Record<string, unknown>
+      // Firebase FunctionsError exposes callable HttpsError.details as customData
+      // in some SDK versions; support both shapes to avoid hiding diagnostics.
+      const rawDetails = callableError?.details ?? callableError?.customData;
+      const details = rawDetails && typeof rawDetails === 'object'
+        ? rawDetails as Record<string, unknown>
         : {};
       const diagnosticCode = typeof details.diagnosticCode === 'string'
         ? details.diagnosticCode
         : '';
-      // Keep the full callable failure in the browser console for support diagnostics.
+      const diagnosticStage = typeof details.diagnosticStage === 'string'
+        ? details.diagnosticStage
+        : '';
+      const originalCode = typeof details.originalCode === 'string'
+        ? details.originalCode
+        : '';
+      // Keep the callable failure in the browser console without customer data.
       console.error('[adminConfirmOrderData] Callable failed', {
         orderId,
         code,
         message,
         details,
       });
+      const diagnosticSuffix = [
+        diagnosticCode,
+        diagnosticStage ? `المرحلة: ${diagnosticStage}` : '',
+        originalCode ? `السبب الأصلي: ${originalCode}` : '',
+      ].filter(Boolean).join(' | ');
       throw new Error(
-        `${message} (رمز الخطأ: ${code})${diagnosticCode ? ` - ${diagnosticCode}` : ''}`
+        `${message} (رمز الخطأ: ${code})${diagnosticSuffix ? ` [${diagnosticSuffix}]` : ''}`
       );
     }
     localOrdersCache = localOrdersCache.map((order) =>
