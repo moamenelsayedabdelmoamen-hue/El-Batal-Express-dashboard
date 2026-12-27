@@ -54,3 +54,18 @@ test("recent order summary labels its sample and excludes personally identifying
   assert.equal(summary.includes("01000000000"), false);
   assert.equal(summary.includes("PRIVATE_ADDRESS"), false);
 });
+
+import {readFileSync} from "node:fs";
+
+test("AI operational Firestore access remains behind verified-admin authorization", () => {
+  const source = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
+  const start = source.indexOf("export const askBatalAI = onCall(");
+  const end = source.indexOf("export const sendCaptainPushNotification", start);
+  assert.ok(start >= 0 && end > start, "AI callable block should exist");
+  const callable = source.slice(start, end);
+  const authIndex = callable.indexOf("await requireAdminUid(");
+  const readIndex = callable.indexOf("getBatalAiOperationalContext(getFirestore(), message)");
+  assert.ok(authIndex >= 0 && readIndex > authIndex, "verified admin check must run before Firestore reads");
+  assert.match(callable, /\{message, context: operationalContext\}/);
+  assert.doesNotMatch(callable, /payload\.context/, "client-supplied context must not be trusted");
+});
