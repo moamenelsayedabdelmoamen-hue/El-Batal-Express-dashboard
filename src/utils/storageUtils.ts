@@ -10,6 +10,21 @@ export interface StorageImageResolution {
   errorCode: string | null;
 }
 
+function isSafeDisplayImageUrl(value: string): boolean {
+  const candidate = value.trim();
+
+  if (/^data:image\/(?:jpe?g|png|webp|gif);base64,/i.test(candidate)) {
+    return true;
+  }
+
+  try {
+    const parsed = new URL(candidate);
+    return parsed.protocol === 'https:' && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
+
 function isDirectWebUrl(value: string): boolean {
   const candidate = value.trim();
   if (/^data:image\/(?:jpe?g|png|webp|gif);base64,/i.test(candidate)) {
@@ -117,7 +132,10 @@ export async function resolveStorageImageDetailed(
     const trimmed = rawUrlOrPath.trim();
     if (trimmed && !isLocalDeviceUri(trimmed)) {
       if (isDirectWebUrl(trimmed)) {
-        return { url: trimmed, errorCode: null };
+        if (isSafeDisplayImageUrl(trimmed)) {
+          return { url: trimmed, errorCode: null };
+        }
+        return { url: null, errorCode: 'storage/invalid-image-url' };
       }
 
       // First try gs:// verbatim if provided, then stripped relative path
