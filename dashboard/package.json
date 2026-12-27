@@ -23,10 +23,10 @@
     "motion": "^12.23.24",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
-    "react-router-dom": "^7.18.3",
+    "react-router-dom": "^7.18.8",
     "recharts": "^3.10.1",
     "vite": "^8.3.8",
-    "xlsx": "^0.18.5"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",
@@ -37,5 +37,12 @@
     "tailwindcss": "^4.1.14",
     "tsx": "^4.21.0",
     "typescript": "~5.8.2"
+  },
+  "overrides": {
+    "websocket-driver": "^0.8.3",
+    "ws": "^8.23.0",
+    "es-toolkit": "^1.53.1",
+    "@grpc/grpc-js": "^1.14.7",
+    "semver@^6.3.1": "^6.3.2"
   }
 }
