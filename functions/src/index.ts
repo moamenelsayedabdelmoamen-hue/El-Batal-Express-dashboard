@@ -2318,15 +2318,22 @@ export const adminRecordOrderStageTimestamp = onCall(
 export const adminConfirmOrderData = onCall(
   {region: "us-central1"},
   async (request) => {
+    let diagnosticStage = "admin_auth";
+    const orderIdForLog =
+      typeof request.data?.orderId === "string"
+        ? request.data.orderId.slice(0, 128)
+        : "missing";
     try {
       const adminUid = await requireAdminUid(
         request.auth?.uid,
         (request.auth?.token ?? {}) as Record<string, unknown>
       );
+      diagnosticStage = "validate_order_id";
       const data = (request.data ?? {}) as Record<string, unknown>;
       const orderId = requireOrderId(data.orderId);
       const db = getFirestore();
       const orderRef = db.collection("orders").doc(orderId);
+      diagnosticStage = "read_and_validate_order";
       const result = await db.runTransaction(async (tx) => {
         const snap = await tx.get(orderRef);
         if (!snap.exists) throw new HttpsError("not-found", "الطلب غير موجود.");
@@ -2351,6 +2358,7 @@ export const adminConfirmOrderData = onCall(
             "لا توجد بيانات مرسلة من الكابتن لاعتمادها."
           );
         }
+        diagnosticStage = "write_order_confirmation";
         tx.update(orderRef, {
           status: "en_route",
           merchantConfirmed: true,
@@ -2369,7 +2377,36 @@ export const adminConfirmOrderData = onCall(
       });
       return {success: true, orderId, confirmedBy: adminUid, confirmedByRole: "admin", ...result};
     } catch (err) {
-      throw mapError(err);
+      const originalCode =
+        err && typeof err === "object" && "code" in err
+          ? String((err as {code?: unknown}).code ?? "unknown").slice(0, 80)
+          : "unknown";
+      const originalMessage =
+        err instanceof Error ? err.message.slice(0, 300) : String(err).slice(0, 300);
+      logger.error("adminConfirmOrderData failed", {
+        diagnosticStage,
+        orderId: orderIdForLog,
+        uid: request.auth?.uid ?? null,
+        originalCode,
+        error: originalMessage,
+        stack: err instanceof Error ? err.stack : undefined,
+      });
+      if (err instanceof HttpsError) {
+        if (err.code === "internal") {
+          throw new HttpsError(
+            "internal",
+            "تعذر تأكيد الطلب بسبب خطأ داخلي. أرسل رمز التشخيص للدعم.",
+            {diagnosticCode: "ADMIN_CONFIRM_INTERNAL", diagnosticStage, originalCode}
+          );
+        }
+        throw err;
+      }
+      if (err instanceof DomainHttpsError) throw mapError(err);
+      throw new HttpsError(
+        "internal",
+        "تعذر تأكيد الطلب بسبب خطأ داخلي. أرسل رمز التشخيص للدعم.",
+        {diagnosticCode: "ADMIN_CONFIRM_INTERNAL", diagnosticStage, originalCode}
+      );
     }
   }
 );
