@@ -699,10 +699,21 @@ export const OrderService = {
         : 'تعذر تأكيد بيانات الطلب.';
       // Firebase FunctionsError exposes callable HttpsError.details as customData
       // in some SDK versions; support both shapes to avoid hiding diagnostics.
-      const rawDetails = callableError?.details ?? callableError?.customData;
-      const details = rawDetails && typeof rawDetails === 'object'
-        ? rawDetails as Record<string, unknown>
-        : {};
+      const asRecord = (value: unknown): Record<string, unknown> =>
+        value && typeof value === 'object'
+          ? value as Record<string, unknown>
+          : {};
+      const customData = asRecord(callableError?.customData);
+      const serverResponse = asRecord(customData.serverResponse);
+      const responseError = asRecord(serverResponse.error);
+      const directDetails = asRecord(callableError?.details);
+      const customDetails = asRecord(customData.details);
+      const responseDetails = asRecord(responseError.details);
+      const details = Object.keys(directDetails).length
+        ? directDetails
+        : Object.keys(customDetails).length
+          ? customDetails
+          : responseDetails;
       const diagnosticCode = typeof details.diagnosticCode === 'string'
         ? details.diagnosticCode
         : '';
