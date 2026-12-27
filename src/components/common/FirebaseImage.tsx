@@ -130,4 +130,5 @@ export const FirebaseImage: React.FC<FirebaseImageProps> = ({
         backgroundSize: "cover",
       }}
     />
-  );};
+  );
+};
