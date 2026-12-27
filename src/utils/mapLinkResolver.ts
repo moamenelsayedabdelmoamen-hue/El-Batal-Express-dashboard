@@ -8,13 +8,24 @@ const pendingResolutions = new Map<string, Promise<Coordinates | null>>();
  */
 export function isShortenedMapUrl(url?: string | null): boolean {
   if (!url || typeof url !== 'string') return false;
-  const lower = url.trim().toLowerCase();
-  return (
-    lower.includes('maps.app.goo.gl') ||
-    lower.includes('goo.gl/maps') ||
-    lower.includes('g.co/maps') ||
-    lower.includes('g.co/kgs')
-  );
+  try {
+    const parsed = new URL(url.trim());
+    if (
+      (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
+      parsed.username ||
+      parsed.password
+    ) {
+      return false;
+    }
+
+    const hostname = parsed.hostname.toLowerCase().replace(/\.$/, '');
+    if (hostname === 'maps.app.goo.gl') return true;
+    if (hostname === 'goo.gl') return /^\/maps(?:\/|$)/i.test(parsed.pathname);
+    if (hostname === 'g.co') return /^\/(?:maps|kgs)(?:\/|$)/i.test(parsed.pathname);
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 /**
