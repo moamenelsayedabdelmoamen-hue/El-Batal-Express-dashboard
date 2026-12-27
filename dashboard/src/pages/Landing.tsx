@@ -38,6 +38,79 @@ export const LandingPage: React.FC = () => {
     }
   }, [location.hash]);
 
+  // Browser-compatible scroll reveals: works even where CSS scroll timelines are unavailable.
+  useEffect(() => {
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion) return;
+
+    const main = document.querySelector('main');
+    const hero = main?.querySelector<HTMLElement>('.batal-home-hero');
+    if (!main || !hero) return;
+
+    const sections = Array.from(main.querySelectorAll<HTMLElement>(':scope > section'));
+    const revealTargets: HTMLElement[] = [];
+
+    sections.slice(1).forEach((section) => {
+      section.classList.add('batal-scroll-reveal');
+      revealTargets.push(section);
+
+      section.querySelectorAll<HTMLElement>('.grid > div').forEach((card, index) => {
+        card.classList.add('batal-card-reveal');
+        card.style.setProperty('--batal-stagger', `${Math.min(index, 5) * 85}ms`);
+        revealTargets.push(card);
+      });
+    });
+
+    if ('IntersectionObserver' in window) {
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('batal-is-visible');
+            observer.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
+
+      revealTargets.forEach((element) => observer.observe(element));
+
+      // Reveal content already in the viewport immediately.
+      requestAnimationFrame(() => {
+        revealTargets.forEach((element) => {
+          if (element.getBoundingClientRect().top < window.innerHeight * 0.92) {
+            element.classList.add('batal-is-visible');
+            observer.unobserve(element);
+          }
+        });
+      });
+
+      const heroImage = hero.querySelector<HTMLImageElement>('img');
+      let ticking = false;
+      const updateParallax = () => {
+        if (!heroImage) return;
+        const offset = Math.min(Math.max(window.scrollY, 0) * 0.12, 64);
+        heroImage.style.transform = `translate3d(0, ${offset}px, 0) scale(1.06)`;
+        ticking = false;
+      };
+      const onScroll = () => {
+        if (!ticking) {
+          ticking = true;
+          requestAnimationFrame(updateParallax);
+        }
+      };
+      window.addEventListener('scroll', onScroll, { passive: true });
+      updateParallax();
+
+      return () => {
+        observer.disconnect();
+        window.removeEventListener('scroll', onScroll);
+        if (heroImage) heroImage.style.removeProperty('transform');
+      };
+    }
+
+    // Graceful fallback for very old browsers: show all content without motion.
+    revealTargets.forEach((element) => element.classList.add('batal-is-visible'));
+  }, []);
+
   const handleToggleLang = () => {
     const next: PublicLang = lang === 'ar' ? 'en' : 'ar';
     setLang(next);

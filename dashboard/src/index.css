@@ -192,3 +192,37 @@ main:has(.batal-home-hero) section a[class*="bg-amber-500"]:hover {
     transition-duration: .01ms !important;
   }
 }
+
+
+/* Cross-browser fallback scroll reveals driven by IntersectionObserver.
+   This remains active even when CSS animation-timeline is unsupported. */
+@media (prefers-reduced-motion: no-preference) {
+  main:has(.batal-home-hero) .batal-scroll-reveal {
+    opacity: 0;
+    transform: translate3d(0, 38px, 0);
+    transition: opacity 680ms ease, transform 760ms cubic-bezier(.2,.75,.25,1);
+    will-change: opacity, transform;
+  }
+
+  main:has(.batal-home-hero) .batal-scroll-reveal.batal-is-visible {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+
+  main:has(.batal-home-hero) .batal-card-reveal {
+    transition-delay: var(--batal-stagger, 0ms);
+  }
+
+  main:has(.batal-home-hero) .batal-home-hero img {
+    will-change: transform;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  main:has(.batal-home-hero) .batal-scroll-reveal,
+  main:has(.batal-home-hero) .batal-card-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
