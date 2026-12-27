@@ -210,7 +210,18 @@ main:has(.batal-home-hero) section a[class*="bg-amber-500"]:hover {
   }
 
   main:has(.batal-home-hero) .batal-card-reveal {
+    opacity: 0;
+    transform: translate3d(0, 30px, 0) scale(.99);
+    transition:
+      opacity 620ms ease,
+      transform 720ms cubic-bezier(.2,.75,.25,1);
     transition-delay: var(--batal-stagger, 0ms);
+    will-change: opacity, transform;
+  }
+
+  main:has(.batal-home-hero) .batal-card-reveal.batal-is-visible {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
   }
 
   main:has(.batal-home-hero) .batal-home-hero img {
