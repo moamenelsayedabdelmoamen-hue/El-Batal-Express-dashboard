@@ -1082,6 +1082,30 @@ export const OrdersPage: React.FC = () => {
                       {/* الإجراءات */}
                       <td className="py-4 px-3.5 text-left whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
+                          {(() => {
+                            const submittedStatus = String(order.raw?.status ?? '')
+                              .toLowerCase()
+                              .replace(/[ -]/g, '_');
+                            const hasCaptainSubmission =
+                              order.raw?.customerDetailsSubmitted === true ||
+                              Boolean(receiptSrc);
+                            const needsAdminReview =
+                              hasCaptainSubmission &&
+                              ['awaiting_merchant_confirmation', 'awaiting_confirmation'].includes(submittedStatus);
+
+                            return needsAdminReview ? (
+                              <button
+                                type="button"
+                                onClick={() => setViewingOrder(order)}
+                                className="inline-flex items-center gap-1.5 bg-amber-500/15 border border-amber-500/40 text-[11px] font-black text-amber-300 rounded-lg px-2.5 py-1.5 hover:bg-amber-500/25 transition-colors"
+                                title="مراجعة بيانات العميل وإيصال الاستلام المرسل من الكابتن قبل السماح ببدء التوصيل"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                مراجعة بيانات الكابتن
+                              </button>
+                            ) : null;
+                          })()}
+
                           <button
                             type="button"
                             onClick={() => handleUpdateStatus(order.id, 'Cancelled')}
@@ -1211,6 +1235,15 @@ export const OrdersPage: React.FC = () => {
                   <span className="font-bold text-zinc-200">{viewingOrder.deliveryAddress}</span>
                 </div>
               )}
+
+              {viewingOrder.raw?.notes && (
+                <div className="p-3.5 rounded-xl bg-zinc-900/80 border border-zinc-800 sm:col-span-2">
+                  <span className="text-zinc-500 block mb-1">ملاحظات الكابتن على بيانات التسليم</span>
+                  <span className="font-bold text-zinc-200 whitespace-pre-wrap">
+                    {String(viewingOrder.raw.notes)}
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Receipt Image Uploaded by Captain */}
@@ -1271,7 +1304,9 @@ export const OrdersPage: React.FC = () => {
                   onClick={() => handleAdminConfirmOrderData(viewingOrder)}
                   disabled={
                     confirmingOrderDataId === viewingOrder.id ||
-                    (!viewingOrder.receiptImageUrl && !viewingOrder.receiptImagePath)
+                    (viewingOrder.raw?.customerDetailsSubmitted !== true &&
+                      !viewingOrder.receiptImageUrl &&
+                      !viewingOrder.receiptImagePath)
                   }
                   className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-3 text-sm font-black text-white"
                 >
