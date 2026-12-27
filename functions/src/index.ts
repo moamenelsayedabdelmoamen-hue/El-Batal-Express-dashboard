@@ -2412,7 +2412,7 @@ async function applyOrderCustomerDetailsDecision(params: {
 }
 
 export const adminConfirmOrderData = onCall(
-  {region: "us-central1"},
+  {region: "us-central1", invoker: "public"},
   async (request) => {
     let diagnosticStage = "admin_auth";
     const orderIdForLog =
@@ -2481,7 +2481,7 @@ export const adminConfirmOrderData = onCall(
  * Merchant approval/rejection of the captain's submitted receipt and customer details.
  */
 export const merchantConfirmOrder = onCall(
-  {region: "us-central1"},
+  {region: "us-central1", invoker: "public"},
   async (request) => {
     try {
       const uid = request.auth?.uid;
