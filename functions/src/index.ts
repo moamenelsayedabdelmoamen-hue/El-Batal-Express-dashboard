@@ -2315,6 +2315,102 @@ export const adminRecordOrderStageTimestamp = onCall(
  * Admin confirmation of captain-submitted customer/order data.
  * Dashboard confirmation follows the same server-authoritative transition as merchant approval.
  */
+/**
+ * Shared server-authoritative transaction for confirming or rejecting captain-submitted
+ * customer details. Admin and merchant callables keep their own authorization checks,
+ * then use this exact state validation and Firestore write path.
+ */
+async function applyOrderCustomerDetailsDecision(params: {
+  orderId: string;
+  actorUid: string;
+  actorRole: "admin" | "merchant";
+  confirmed: boolean;
+  rejectionReason?: string;
+  allowMerchantRejected?: boolean;
+  requireSubmittedDetails?: boolean;
+}) {
+  const db = getFirestore();
+  const orderRef = db.collection("orders").doc(params.orderId);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(orderRef);
+    if (!snap.exists) throw new HttpsError("not-found", "الطلب غير موجود.");
+    const order = snap.data() ?? {};
+
+    if (params.actorRole === "merchant") {
+      const ownerId = readString(
+        order,
+        "merchantId",
+        "restaurantId",
+        "storeId",
+        "vendorId",
+        "ownerId"
+      );
+      if (ownerId !== params.actorUid) {
+        throw new HttpsError("permission-denied", "هذا الطلب لا يخص متجرك.");
+      }
+    }
+
+    const status = readNormalizedOrderStatus(order);
+    if (order.merchantConfirmed === true && params.confirmed && status === "en_route") {
+      return {alreadyUpdated: true, status: "en_route"};
+    }
+    const allowedStatuses = params.allowMerchantRejected
+      ? ["awaiting_merchant_confirmation", "awaiting_confirmation", "merchant_rejected"]
+      : ["awaiting_merchant_confirmation", "awaiting_confirmation"];
+    if (!allowedStatuses.includes(status)) {
+      throw new HttpsError(
+        "failed-precondition",
+        params.actorRole === "admin"
+          ? "الطلب ليس في انتظار تأكيد بيانات الكابتن."
+          : "الطلب ليس في انتظار مراجعة بيانات العميل والإيصال."
+      );
+    }
+    if (
+      params.requireSubmittedDetails &&
+      order.customerDetailsSubmitted !== true &&
+      !readString(order, "receiptImagePath", "receiptImageUrl")
+    ) {
+      throw new HttpsError(
+        "failed-precondition",
+        "لا توجد بيانات مرسلة من الكابتن لاعتمادها."
+      );
+    }
+
+    const now = FieldValue.serverTimestamp();
+    if (params.confirmed) {
+      tx.update(orderRef, {
+        status: "en_route",
+        merchantConfirmed: true,
+        customerDetailsConfirmed: true,
+        customerDetailsRejected: false,
+        merchantConfirmedBy: params.actorUid,
+        merchantConfirmedByRole: params.actorRole,
+        confirmationSource: params.actorRole === "admin" ? "admin_dashboard" : "merchant_app",
+        ...(params.actorRole === "admin" ? {adminConfirmedAt: now} : {}),
+        merchantConfirmedAt: now,
+        confirmedAt: now,
+        rejectionReason: FieldValue.delete(),
+        updatedAt: now,
+      });
+      return {alreadyUpdated: false, status: "en_route"};
+    }
+
+    tx.update(orderRef, {
+      status: "merchant_rejected",
+      merchantConfirmed: false,
+      customerDetailsConfirmed: false,
+      customerDetailsRejected: true,
+      merchantRejectedBy: params.actorUid,
+      merchantRejectedByRole: params.actorRole,
+      rejectionReason: params.rejectionReason?.trim() ||
+        "بيانات الإيصال أو العميل تحتاج إلى تصحيح",
+      merchantRejectedAt: now,
+      updatedAt: now,
+    });
+    return {alreadyUpdated: false, status: "merchant_rejected"};
+  });
+}
+
 export const adminConfirmOrderData = onCall(
   {region: "us-central1"},
   async (request) => {
@@ -2331,51 +2427,21 @@ export const adminConfirmOrderData = onCall(
       diagnosticStage = "validate_order_id";
       const data = (request.data ?? {}) as Record<string, unknown>;
       const orderId = requireOrderId(data.orderId);
-      const db = getFirestore();
-      const orderRef = db.collection("orders").doc(orderId);
       diagnosticStage = "read_and_validate_order";
-      const result = await db.runTransaction(async (tx) => {
-        const snap = await tx.get(orderRef);
-        if (!snap.exists) throw new HttpsError("not-found", "الطلب غير موجود.");
-        const order = snap.data() ?? {};
-        const status = readNormalizedOrderStatus(order);
-        if (order.merchantConfirmed === true && status === "en_route") {
-          return {alreadyUpdated: true, status: "en_route"};
-        }
-        if (
-          status !== "awaiting_merchant_confirmation" &&
-          status !== "awaiting_confirmation"
-        ) {
-          throw new HttpsError(
-            "failed-precondition",
-            "الطلب ليس في انتظار تأكيد بيانات الكابتن."
-          );
-        }
-        if (order.customerDetailsSubmitted !== true &&
-            !readString(order, "receiptImagePath", "receiptImageUrl")) {
-          throw new HttpsError(
-            "failed-precondition",
-            "لا توجد بيانات مرسلة من الكابتن لاعتمادها."
-          );
-        }
-        diagnosticStage = "write_order_confirmation";
-        tx.update(orderRef, {
-          status: "en_route",
-          merchantConfirmed: true,
-          customerDetailsConfirmed: true,
-          customerDetailsRejected: false,
-          merchantConfirmedBy: adminUid,
-          merchantConfirmedByRole: "admin",
-          confirmationSource: "admin_dashboard",
-          adminConfirmedAt: FieldValue.serverTimestamp(),
-          merchantConfirmedAt: FieldValue.serverTimestamp(),
-          confirmedAt: FieldValue.serverTimestamp(),
-          rejectionReason: FieldValue.delete(),
-          updatedAt: FieldValue.serverTimestamp(),
-        });
-        return {alreadyUpdated: false, status: "en_route"};
+      const result = await applyOrderCustomerDetailsDecision({
+        orderId,
+        actorUid: adminUid,
+        actorRole: "admin",
+        confirmed: true,
+        requireSubmittedDetails: true,
       });
-      return {success: true, orderId, confirmedBy: adminUid, confirmedByRole: "admin", ...result};
+      return {
+        success: true,
+        orderId,
+        confirmedBy: adminUid,
+        confirmedByRole: "admin",
+        ...result,
+      };
     } catch (err) {
       const originalCode =
         err && typeof err === "object" && "code" in err
@@ -2411,7 +2477,6 @@ export const adminConfirmOrderData = onCall(
   }
 );
 
-
 /**
  * Merchant approval/rejection of the captain's submitted receipt and customer details.
  */
@@ -2428,10 +2493,7 @@ export const merchantConfirmOrder = onCall(
       const orderId = requireOrderId(data.orderId);
       const confirmed = data.confirmed === true;
       const rejectionReason = readString(data, "rejectionReason").slice(0, 500);
-      const db = getFirestore();
-      const merchantRef = db.collection("merchants").doc(uid);
-      const orderRef = db.collection("orders").doc(orderId);
-      const merchantSnap = await merchantRef.get();
+      const merchantSnap = await getFirestore().collection("merchants").doc(uid).get();
       if (!merchantSnap.exists) {
         throw new HttpsError("permission-denied", "هذا الحساب ليس حساب تاجر مسجلاً.");
       }
@@ -2444,63 +2506,13 @@ export const merchantConfirmOrder = onCall(
         throw new HttpsError("permission-denied", "حساب التاجر غير مؤهل لاعتماد الطلب.");
       }
 
-      const result = await db.runTransaction(async (tx) => {
-        const snap = await tx.get(orderRef);
-        if (!snap.exists) throw new HttpsError("not-found", "الطلب غير موجود.");
-        const order = snap.data() ?? {};
-        const ownerId = readString(
-          order,
-          "merchantId",
-          "restaurantId",
-          "storeId",
-          "vendorId",
-          "ownerId"
-        );
-        if (ownerId !== uid) {
-          throw new HttpsError("permission-denied", "هذا الطلب لا يخص متجرك.");
-        }
-        const status = readNormalizedOrderStatus(order);
-        if (order.merchantConfirmed === true && confirmed && status === "en_route") {
-          return {alreadyUpdated: true, status: "en_route"};
-        }
-        if (
-          status !== "awaiting_merchant_confirmation" &&
-          status !== "awaiting_confirmation" &&
-          status !== "merchant_rejected"
-        ) {
-          throw new HttpsError(
-            "failed-precondition",
-            "الطلب ليس في انتظار مراجعة بيانات العميل والإيصال."
-          );
-        }
-        if (confirmed) {
-          tx.update(orderRef, {
-            status: "en_route",
-            merchantConfirmed: true,
-            customerDetailsConfirmed: true,
-            customerDetailsRejected: false,
-            merchantConfirmedBy: uid,
-            merchantConfirmedByRole: "merchant",
-            confirmationSource: "merchant_app",
-            rejectionReason: FieldValue.delete(),
-            merchantConfirmedAt: FieldValue.serverTimestamp(),
-            confirmedAt: FieldValue.serverTimestamp(),
-            updatedAt: FieldValue.serverTimestamp(),
-          });
-          return {alreadyUpdated: false, status: "en_route"};
-        }
-        tx.update(orderRef, {
-          status: "merchant_rejected",
-          merchantConfirmed: false,
-          customerDetailsConfirmed: false,
-          customerDetailsRejected: true,
-          merchantRejectedBy: uid,
-          merchantRejectedByRole: "merchant",
-          rejectionReason: rejectionReason || "بيانات الإيصال أو العميل تحتاج إلى تصحيح",
-          merchantRejectedAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp(),
-        });
-        return {alreadyUpdated: false, status: "merchant_rejected"};
+      const result = await applyOrderCustomerDetailsDecision({
+        orderId,
+        actorUid: uid,
+        actorRole: "merchant",
+        confirmed,
+        rejectionReason,
+        allowMerchantRejected: true,
       });
 
       // Captain receives the canonical order status through its authenticated Firestore listener.
