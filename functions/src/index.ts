@@ -181,12 +181,21 @@ function mapError(err: unknown): HttpsError {
   if (err instanceof DomainHttpsError) {
     return new HttpsError(err.code, err.message);
   }
+  const originalCode =
+    err && typeof err === "object" && "code" in err
+      ? String((err as {code?: unknown}).code ?? "unknown").slice(0, 80)
+      : "unknown";
+  const diagnosticCode = "ORDER_SERVER_INTERNAL";
   logger.error("Unhandled Cloud Function order error", {
+    diagnosticCode,
+    originalCode,
     error: err instanceof Error ? err.message : String(err),
+    stack: err instanceof Error ? err.stack : undefined,
   });
   return new HttpsError(
     "internal",
-    "حدث خطأ غير متوقع في الخادم أثناء تنفيذ العملية."
+    "حدث خطأ غير متوقع في الخادم أثناء تنفيذ العملية.",
+    {diagnosticCode, originalCode}
   );
 }
 

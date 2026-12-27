@@ -682,7 +682,38 @@ export const OrderService = {
       throw new Error('لا يمكن تأكيد بيانات الطلب دون اتصال Firebase مباشر.');
     }
     const confirm = httpsCallable(functions, 'adminConfirmOrderData');
-    await confirm({ orderId });
+    try {
+      await confirm({ orderId });
+    } catch (err) {
+      const callableError = err as {
+        code?: unknown;
+        message?: unknown;
+        details?: unknown;
+      };
+      const code = typeof callableError?.code === 'string'
+        ? callableError.code
+        : 'unknown';
+      const message = typeof callableError?.message === 'string'
+        ? callableError.message
+        : 'تعذر تأكيد بيانات الطلب.';
+      const details = callableError?.details &&
+        typeof callableError.details === 'object'
+        ? callableError.details as Record<string, unknown>
+        : {};
+      const diagnosticCode = typeof details.diagnosticCode === 'string'
+        ? details.diagnosticCode
+        : '';
+      // Keep the full callable failure in the browser console for support diagnostics.
+      console.error('[adminConfirmOrderData] Callable failed', {
+        orderId,
+        code,
+        message,
+        details,
+      });
+      throw new Error(
+        `${message} (رمز الخطأ: ${code})${diagnosticCode ? ` - ${diagnosticCode}` : ''}`
+      );
+    }
     localOrdersCache = localOrdersCache.map((order) =>
       order.id === orderId ? { ...order, status: 'Picked Up' as OrderStatus } : order
     );
