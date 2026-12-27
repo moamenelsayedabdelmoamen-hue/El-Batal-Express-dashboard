@@ -21,7 +21,17 @@ import { app, db, auth, isFirebaseConfigured, handleFirestoreError, OperationTyp
 import { COLLECTIONS } from './collections';
 import { AdminNotification, AdminNotificationType } from '../types';
 
-const LOCAL_NOTIFICATIONS_KEY = 'elbatal_admin_notifications_v1';
+const LEGACY_LOCAL_NOTIFICATIONS_KEY = 'elbatal_admin_notifications_v1';
+let memoryNotifications: AdminNotification[] = [];
+
+if (typeof window !== 'undefined') {
+  try {
+    // Remove previously persisted notification content; keep the fallback in memory only.
+    window.localStorage.removeItem(LEGACY_LOCAL_NOTIFICATIONS_KEY);
+  } catch {
+    // Ignore storage restrictions.
+  }
+}
 
 let messagingInstance: Messaging | null = null;
 
@@ -41,27 +51,12 @@ export async function initFirebaseMessaging(): Promise<Messaging | null> {
 }
 
 export function loadLocalNotifications(): AdminNotification[] {
-  try {
-    if (typeof window !== 'undefined') {
-      const raw = localStorage.getItem(LOCAL_NOTIFICATIONS_KEY);
-      if (raw) {
-        return JSON.parse(raw);
-      }
-    }
-  } catch {
-    // ignore
-  }
-  return [];
+  return [...memoryNotifications];
 }
 
 export function saveLocalNotifications(list: AdminNotification[]): void {
-  try {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(LOCAL_NOTIFICATIONS_KEY, JSON.stringify(list.slice(0, 80)));
-    }
-  } catch {
-    // ignore
-  }
+  // Notification content can include order/customer details; never persist it in browser storage.
+  memoryNotifications = list.slice(0, 80);
 }
 
 /**

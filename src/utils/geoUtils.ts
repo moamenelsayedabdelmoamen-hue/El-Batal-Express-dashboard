@@ -114,24 +114,78 @@ export function extractCoordinatesFromText(input?: string | null): Coordinates |
 
 const IMAGE_URL_REGEX = /\.(?:jpe?g|png|webp|gif|svg|bmp)(?:\?|$)/i;
 
-function isLikelyMapUrl(str: string): boolean {
-  const lower = str.toLowerCase();
-  if (lower.includes('firebasestorage.googleapis.com') || IMAGE_URL_REGEX.test(lower)) {
-    return false;
+const EXACT_MAP_HOSTS = new Set([
+  'maps.app.goo.gl',
+  'openstreetmap.org',
+  'www.openstreetmap.org',
+  'maps.apple.com',
+  'waze.com',
+  'www.waze.com',
+  'bing.com',
+  'www.bing.com',
+  'maps.bing.com',
+  'yandex.com',
+  'maps.yandex.com',
+  'yandex.ru',
+  'maps.yandex.ru',
+  'yandex.com.tr',
+  'maps.yandex.com.tr',
+]);
+
+function parseHttpUrl(value: string): URL | null {
+  try {
+    const parsed = new URL(value.trim());
+    if (
+      (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
+      parsed.username ||
+      parsed.password
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
   }
-  return (
-    lower.startsWith('geo:') ||
-    lower.includes('google.com/maps') ||
-    lower.includes('maps.google.') ||
-    lower.includes('maps.app.goo.gl') ||
-    lower.includes('goo.gl/maps') ||
-    lower.includes('g.co/maps') ||
-    lower.includes('openstreetmap.org') ||
-    lower.includes('maps.apple.com') ||
-    lower.includes('waze.com') ||
-    lower.includes('bing.com/maps') ||
-    lower.includes('yandex.')
+}
+
+function isFirebaseStorageUrl(value: string): boolean {
+  const parsed = parseHttpUrl(value);
+  return Boolean(
+    parsed &&
+    parsed.protocol === 'https:' &&
+    (parsed.hostname === 'firebasestorage.googleapis.com' ||
+      parsed.hostname === 'storage.googleapis.com')
   );
+}
+
+function isLikelyMapUrl(value: string): boolean {
+  const candidate = value.trim();
+  if (/^geo:/i.test(candidate)) {
+    return extractCoordinatesFromText(candidate) !== null;
+  }
+
+  const parsed = parseHttpUrl(candidate);
+  if (!parsed) return false;
+
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, '');
+  if (EXACT_MAP_HOSTS.has(host)) return true;
+
+  if (host === 'goo.gl') {
+    return /^\/maps(?:\/|$)/i.test(parsed.pathname);
+  }
+  if (host === 'g.co') {
+    return /^\/(?:maps|kgs)(?:\/|$)/i.test(parsed.pathname);
+  }
+
+  const isGoogleHost =
+    host === 'google.com' ||
+    host.endsWith('.google.com') ||
+    /^google\.[a-z.]+$/.test(host) ||
+    /^www\.google\.[a-z.]+$/.test(host) ||
+    /^maps\.google\.[a-z.]+$/.test(host);
+
+  return isGoogleHost &&
+    (host.startsWith('maps.google.') || parsed.pathname.toLowerCase().startsWith('/maps'));
 }
 
 function deepScanForMapUrl(obj: unknown, depth = 0): string {
@@ -140,8 +194,9 @@ function deepScanForMapUrl(obj: unknown, depth = 0): string {
     const s = obj.trim();
     if (!s) return '';
     const match = s.match(/(https?:\/\/[^\s"'<>]+|geo:[^\s"'<>]+)/i);
-    if (match && isLikelyMapUrl(match[1])) {
-      return match[1];
+    if (match) {
+      const candidate = match[1].replace(/[),.;!?]+$/, '');
+      if (isLikelyMapUrl(candidate)) return candidate;
     }
     return '';
   }
@@ -167,11 +222,9 @@ function deepScanForCoordinates(obj: unknown, depth = 0): Coordinates | null {
   if (!obj || depth > 3) return null;
   if (typeof obj === 'string') {
     const s = obj.trim();
-    if (!s || s.includes('firebasestorage.googleapis.com') || IMAGE_URL_REGEX.test(s)) return null;
-    if (isLikelyMapUrl(s) || extractCoordinatesFromText(s)) {
-      return extractCoordinatesFromText(s);
-    }
-    return null;
+    if (!s || isFirebaseStorageUrl(s) || IMAGE_URL_REGEX.test(s)) return null;
+    if (/^(?:https?:\/\/|geo:)/i.test(s) && !isLikelyMapUrl(s)) return null;
+    return extractCoordinatesFromText(s);
   }
   if (typeof obj === 'object') {
     const rec = obj as Record<string, any>;
@@ -263,7 +316,7 @@ export function extractLocationUrl(raw: any, fallbackCoords?: Coordinates | null
         if (!s) continue;
         // Extract URL if text contains surrounding labels
         const urlMatch = s.match(/(https?:\/\/[^\s"'<>]+|geo:[^\s"'<>]+)/i);
-        if (urlMatch) {
+        if (urlMatch && isLikelyMapUrl(urlMatch[1])) {
           return urlMatch[1];
         }
       }

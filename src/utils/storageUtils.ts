@@ -10,14 +10,40 @@ export interface StorageImageResolution {
   errorCode: string | null;
 }
 
+function isSafeDisplayImageUrl(value: string): boolean {
+  const candidate = value.trim();
+
+  if (/^data:image\/(?:jpe?g|png|webp|gif);base64,/i.test(candidate)) {
+    return true;
+  }
+
+  try {
+    const parsed = new URL(candidate);
+    return parsed.protocol === 'https:' && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
+
 function isDirectWebUrl(value: string): boolean {
-  const lower = value.toLowerCase();
-  return (
-    lower.startsWith('http://') ||
-    lower.startsWith('https://') ||
-    lower.startsWith('data:image/') ||
-    lower.startsWith('blob:')
-  );
+  const candidate = value.trim();
+  if (/^data:image\/(?:jpe?g|png|webp|gif);base64,/i.test(candidate)) {
+    return true;
+  }
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) {
+      return true;
+    }
+    return (
+      parsed.protocol === 'blob:' &&
+      typeof window !== 'undefined' &&
+      parsed.origin === window.location.origin
+    );
+  } catch {
+    return false;
+  }
 }
 
 function isLocalDeviceUri(value: string): boolean {
@@ -106,7 +132,10 @@ export async function resolveStorageImageDetailed(
     const trimmed = rawUrlOrPath.trim();
     if (trimmed && !isLocalDeviceUri(trimmed)) {
       if (isDirectWebUrl(trimmed)) {
-        return { url: trimmed, errorCode: null };
+        if (isSafeDisplayImageUrl(trimmed)) {
+          return { url: trimmed, errorCode: null };
+        }
+        return { url: null, errorCode: 'storage/invalid-image-url' };
       }
 
       // First try gs:// verbatim if provided, then stripped relative path

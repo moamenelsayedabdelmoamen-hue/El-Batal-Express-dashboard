@@ -3,6 +3,33 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { auth, isFirebaseConfigured } from '../../firebase/config';
 import { resolveStorageImageDetailed } from '../../utils/storageUtils';
 
+function getSafeImageUrl(value?: string | null): string | null {
+  if (!value) return null;
+  const candidate = value.trim();
+
+  if (/^data:image\/(?:jpe?g|png|webp|gif);base64,/i.test(candidate)) {
+    return candidate;
+  }
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) {
+      return parsed.href;
+    }
+    if (
+      parsed.protocol === 'blob:' &&
+      typeof window !== 'undefined' &&
+      parsed.origin === window.location.origin
+    ) {
+      return parsed.href;
+    }
+  } catch {
+    // Reject malformed or unsupported image URLs.
+  }
+
+  return null;
+}
+
 interface FirebaseImageProps {
   src?: string | null;
   fallbackStoragePaths?: string[];
@@ -44,9 +71,10 @@ export const FirebaseImage: React.FC<FirebaseImageProps> = ({
 
     resolveStorageImageDetailed(src, fallbackStoragePaths).then((res) => {
       if (!isMounted) return;
-      setResolvedUrl(res.url);
+      const safeUrl = getSafeImageUrl(res.url);
+      setResolvedUrl(safeUrl);
       if (onErrorCode) {
-        onErrorCode(res.url ? null : res.errorCode);
+        onErrorCode(safeUrl ? null : res.url ? 'storage/invalid-image-url' : res.errorCode);
       }
     });
 
@@ -59,13 +87,16 @@ export const FirebaseImage: React.FC<FirebaseImageProps> = ({
     if (!triedFallbackPaths && fallbackStoragePaths && fallbackStoragePaths.length > 0) {
       setTriedFallbackPaths(true);
       resolveStorageImageDetailed(null, fallbackStoragePaths).then((res) => {
-        if (res.url && res.url !== resolvedUrl) {
-          setResolvedUrl(res.url);
+        const safeUrl = getSafeImageUrl(res.url);
+        if (safeUrl && safeUrl !== resolvedUrl) {
+          setResolvedUrl(safeUrl);
           setHasError(false);
           if (onErrorCode) onErrorCode(null);
         } else {
           setHasError(true);
-          if (onErrorCode) onErrorCode(res.errorCode);
+          if (onErrorCode) {
+            onErrorCode(res.url && !safeUrl ? 'storage/invalid-image-url' : res.errorCode);
+          }
         }
       });
       return;
@@ -73,7 +104,8 @@ export const FirebaseImage: React.FC<FirebaseImageProps> = ({
     setHasError(true);
   };
 
-  if (!resolvedUrl || hasError) {
+  const safeResolvedUrl = getSafeImageUrl(resolvedUrl);
+  if (!safeResolvedUrl || hasError) {
     return (
       <div
         onClick={onClick}
@@ -87,15 +119,16 @@ export const FirebaseImage: React.FC<FirebaseImageProps> = ({
   }
 
   return (
-    <img
-      src={resolvedUrl}
-      alt={alt}
+    <div
+      role="img"
+      aria-label={alt}
       onClick={onClick}
-      onError={handleImageError}
-      referrerPolicy="no-referrer"
-      className={`${className} object-cover shrink-0 ${
-        onClick ? 'cursor-pointer hover:opacity-90 transition-opacity' : ''
-      }`}
+      className={className}
+      style={{
+        backgroundImage: `url("${safeResolvedUrl.replace(/["\\\n\r]/g, "")}")`,
+        backgroundPosition: "center",
+        backgroundSize: "cover",
+      }}
     />
   );
 };

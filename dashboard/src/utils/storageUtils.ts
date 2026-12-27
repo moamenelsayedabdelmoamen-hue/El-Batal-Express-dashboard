@@ -11,13 +11,51 @@ export interface StorageImageResolution {
 }
 
 function isDirectWebUrl(value: string): boolean {
-  const lower = value.toLowerCase();
-  return (
-    lower.startsWith('http://') ||
-    lower.startsWith('https://') ||
-    lower.startsWith('data:image/') ||
-    lower.startsWith('blob:')
-  );
+  const candidate = value.trim();
+
+function toSafeDisplayImageUrl(value: string): string | null {
+  const candidate = value.trim();
+  if (!candidate) return null;
+
+  if (/^data:image\/(?:jpe?g|png|webp|gif);base64,/i.test(candidate)) {
+    return candidate;
+  }
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) {
+      return parsed.href;
+    }
+    if (
+      parsed.protocol === 'blob:' &&
+      typeof window !== 'undefined' &&
+      parsed.origin === window.location.origin
+    ) {
+      return parsed.href;
+    }
+  } catch {
+    // reject malformed/unsafe URLs
+  }
+
+  return null;
+}
+  if (/^data:image\/(?:jpe?g|png|webp|gif);base64,/i.test(candidate)) {
+    return true;
+  }
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) {
+      return true;
+    }
+    return (
+      parsed.protocol === 'blob:' &&
+      typeof window !== 'undefined' &&
+      parsed.origin === window.location.origin
+    );
+  } catch {
+    return false;
+  }
 }
 
 function isLocalDeviceUri(value: string): boolean {
@@ -106,7 +144,10 @@ export async function resolveStorageImageDetailed(
     const trimmed = rawUrlOrPath.trim();
     if (trimmed && !isLocalDeviceUri(trimmed)) {
       if (isDirectWebUrl(trimmed)) {
-        return { url: trimmed, errorCode: null };
+        const safeDirectUrl = toSafeDisplayImageUrl(trimmed);
+        return safeDirectUrl
+          ? { url: safeDirectUrl, errorCode: null }
+          : { url: null, errorCode: 'storage/invalid-image-url' };
       }
 
       // First try gs:// verbatim if provided, then stripped relative path
