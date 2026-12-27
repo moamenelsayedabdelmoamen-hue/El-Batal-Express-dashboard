@@ -1,5 +1,4 @@
 import React, { useEffect, useRef } from 'react';
-import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import { Maximize2 } from 'lucide-react';
 import { Restaurant, Captain, Order } from '../../types';
