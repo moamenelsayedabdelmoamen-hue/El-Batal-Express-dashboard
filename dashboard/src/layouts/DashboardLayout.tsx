@@ -4,6 +4,7 @@ import { Sidebar } from '../components/common/Sidebar';
 import { Header } from '../components/common/Header';
 import { CommandPalette } from '../components/common/CommandPalette';
 import { InDashboardAlertBanner } from '../components/common/NotificationCenter';
+import { NotificationProvider } from '../contexts/NotificationContext';
 
 function getPageTitle(pathname: string): string {
   if (pathname.includes('/ai-assistant')) return 'مساعد البطل الذكي';
@@ -46,7 +47,8 @@ export const DashboardLayout: React.FC = () => {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#090b10] text-zinc-100 flex flex-row-reverse" dir="rtl">
+    <NotificationProvider>
+      <div className="min-h-screen bg-[#090b10] text-zinc-100 flex flex-row-reverse" dir="rtl">
       {/* Sidebar on right in RTL */}
       <Sidebar isOpen={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} />
 
@@ -76,6 +78,7 @@ export const DashboardLayout: React.FC = () => {
       </div>
 
       <CommandPalette isOpen={searchOpen} onClose={() => setSearchOpen(false)} />
-    </div>
+      </div>
+    </NotificationProvider>
   );
 };

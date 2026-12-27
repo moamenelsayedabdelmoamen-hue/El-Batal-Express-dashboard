@@ -4,9 +4,8 @@ import { CrashlyticsRoutes } from 'firebase/crashlytics/react-router';
 import { app as firebaseApp } from './firebase/config';
 import { AuthProvider } from './contexts/AuthContext';
 import { ToastProvider } from './contexts/ToastContext';
-import { NotificationProvider } from './contexts/NotificationContext';
 import { ProtectedRoute } from './routes/ProtectedRoute';
-import { DashboardLayout } from './layouts/DashboardLayout';
+const DashboardLayout = React.lazy(() => import('./layouts/DashboardLayout').then((module) => ({ default: module.DashboardLayout })));
 
 // Load route components on demand so the initial bundle does not include every page.
 const LoginPage = React.lazy(() => import('./pages/Login').then((module) => ({ default: module.LoginPage })));
@@ -38,8 +37,7 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <ToastProvider>
-          <NotificationProvider>
-            <React.Suspense
+          <React.Suspense
               fallback={
                 <div
                   role="status"
@@ -93,7 +91,6 @@ export default function App() {
                 <Route path="*" element={<Navigate to="/home" replace />} />
               </CrashlyticsRoutes>
             </React.Suspense>
-          </NotificationProvider>
         </ToastProvider>
       </AuthProvider>
     </BrowserRouter>
