@@ -578,7 +578,7 @@ async function requireAdminUid(
   claims: Record<string, unknown>
 ): Promise<string> {
   const cleanUid = typeof uid === "string" ? uid.trim() : "";
-  let adminDoc: FirebaseFirestore.DocumentSnapshot | null = null;
+  let adminDoc: {exists: boolean; data: () => Record<string, unknown> | undefined} | null = null;
 
   // A verified, allowlisted admin email can be authorized without depending on
   // an optional profile-document read. If that read fails, the validator below
