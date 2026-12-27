@@ -139,7 +139,7 @@ export const LandingPage: React.FC = () => {
   return (
     <PublicLayout lang={lang} onToggleLang={handleToggleLang}>
       {/* Hero Section */}
-      <section className="relative border-b border-zinc-800/80 overflow-hidden">
+      <section className="batal-home-hero relative border-b border-zinc-800/80 overflow-hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
             {/* Editorial Copy Column */}
