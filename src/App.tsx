@@ -2,15 +2,14 @@ import React, { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './contexts/AuthContext';
 import { ToastProvider } from './contexts/ToastContext';
-import { NotificationProvider } from './contexts/NotificationContext';
 import { ProtectedRoute } from './routes/ProtectedRoute';
-import { DashboardLayout } from './layouts/DashboardLayout';
-
-import { LoginPage } from './pages/Login';
-import { RegisterAdminPage } from './pages/RegisterAdmin';
-import { LandingPage } from './pages/Landing';
-import { PrivacyPolicyPage } from './pages/PrivacyPolicy';
-import { TermsOfServicePage } from './pages/TermsOfService';
+// Keep route components out of the initial entry bundle; load each screen when visited.
+const DashboardLayout = lazy(() => import('./layouts/DashboardLayout').then((m) => ({ default: m.DashboardLayout })));
+const LoginPage = lazy(() => import('./pages/Login').then((m) => ({ default: m.LoginPage })));
+const RegisterAdminPage = lazy(() => import('./pages/RegisterAdmin').then((m) => ({ default: m.RegisterAdminPage })));
+const LandingPage = lazy(() => import('./pages/Landing').then((m) => ({ default: m.LandingPage })));
+const PrivacyPolicyPage = lazy(() => import('./pages/PrivacyPolicy').then((m) => ({ default: m.PrivacyPolicyPage })));
+const TermsOfServicePage = lazy(() => import('./pages/TermsOfService').then((m) => ({ default: m.TermsOfServicePage })));
 
 // Keep public entry pages in the initial bundle; load admin-only screens on demand.
 const DashboardPage = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.DashboardPage })));
@@ -44,8 +43,7 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <ToastProvider>
-          <NotificationProvider>
-            <Suspense fallback={<AdminRouteFallback />}>
+          <Suspense fallback={<AdminRouteFallback />}>
               <Routes>
                 {/* Public Brand & Verification Routes (No Authentication Required) */}
                 <Route path="/" element={<Navigate to="/home" replace />} />
@@ -87,8 +85,7 @@ export default function App() {
                 {/* Fallback redirects to public landing page */}
                 <Route path="*" element={<Navigate to="/home" replace />} />
               </Routes>
-            </Suspense>
-          </NotificationProvider>
+          </Suspense>
         </ToastProvider>
       </AuthProvider>
     </BrowserRouter>
