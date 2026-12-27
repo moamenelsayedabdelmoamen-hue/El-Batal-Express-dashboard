@@ -228,7 +228,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const namePart = cleanEmail.split('@')[0] || 'مسؤول النظام';
       const isMaster = isMasterAdminEmail(cleanEmail);
       setUser({
-        uid: 'admin_preview_' + Math.random().toString(36).substring(2, 9),
+        uid: `admin_preview_${crypto.randomUUID()}`,
         email: cleanEmail,
         displayName: `${namePart} (Admin)`,
         role: 'admin',
