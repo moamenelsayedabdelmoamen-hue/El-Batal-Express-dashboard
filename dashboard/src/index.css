@@ -90,3 +90,105 @@
     border-color: rgba(245, 158, 11, 0.35);
   }
 }
+
+
+/* Public homepage-only scroll motion. The hero marker prevents these rules
+   from affecting privacy, terms, login, or authenticated dashboard screens. */
+main:has(.batal-home-hero) section {
+  position: relative;
+  isolation: isolate;
+}
+
+main:has(.batal-home-hero) section h2,
+main:has(.batal-home-hero) section h3 {
+  text-wrap: balance;
+}
+
+main:has(.batal-home-hero) section a,
+main:has(.batal-home-hero) section [class*="rounded-2xl"] {
+  transition:
+    border-color 420ms ease,
+    background-color 420ms ease,
+    box-shadow 420ms ease,
+    transform 420ms cubic-bezier(.2,.75,.25,1);
+}
+
+main:has(.batal-home-hero) section [class*="rounded-2xl"]:hover {
+  border-color: rgb(239 35 60 / 48%);
+  box-shadow: 0 18px 48px rgb(0 0 0 / 22%), 0 0 28px rgb(239 35 60 / 22%);
+  transform: translateY(-5px);
+}
+
+main:has(.batal-home-hero) section a[class*="bg-amber-500"] {
+  background: #ef233c;
+  color: white;
+  box-shadow: 0 8px 28px rgb(239 35 60 / 22%);
+}
+
+main:has(.batal-home-hero) section a[class*="bg-amber-500"]:hover {
+  background: #ff4056;
+  box-shadow: 0 12px 36px rgb(239 35 60 / 35%);
+}
+
+@supports (animation-timeline: view()) {
+  main:has(.batal-home-hero) section:not(:has(.batal-home-hero)) {
+    animation: batal-section-arrive linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 32%;
+  }
+
+  main:has(.batal-home-hero) section:not(:has(.batal-home-hero)) [class*="grid"] > [class*="rounded-2xl"] {
+    animation: batal-card-arrive linear both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 32%;
+  }
+
+  main:has(.batal-home-hero) section img {
+    animation: batal-image-drift linear both;
+    animation-timeline: view();
+    animation-range: cover 0% cover 100%;
+  }
+
+  main:has(.batal-home-hero) .batal-home-hero img {
+    animation: batal-hero-parallax linear both;
+    animation-timeline: scroll(root block);
+    animation-range: 0vh 100vh;
+    will-change: transform;
+  }
+}
+
+@keyframes batal-section-arrive {
+  from { opacity: .55; translate: 0 42px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes batal-card-arrive {
+  from { opacity: .45; transform: translateY(34px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes batal-image-drift {
+  from { transform: scale(1.09) translateY(2.5%); }
+  to { transform: scale(1) translateY(-2.5%); }
+}
+
+@keyframes batal-hero-parallax {
+  from { transform: translateY(0) scale(1.04); }
+  to { transform: translateY(72px) scale(1.1); }
+}
+
+@media (max-width: 767px) {
+  main:has(.batal-home-hero) section [class*="rounded-2xl"]:hover {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  main:has(.batal-home-hero) *,
+  main:has(.batal-home-hero) *::before,
+  main:has(.batal-home-hero) *::after {
+    animation: none !important;
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}
