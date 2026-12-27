@@ -20,7 +20,7 @@ export const AIAssistantPage: React.FC = () => {
     {
       id: 1,
       role: 'assistant',
-      text: 'أهلاً بك! أنا مساعد البطل الذكي. أقدر أساعدك في فهم عمليات التوصيل، وتحليل الأفكار، وتجهيز التقارير وخطط تحسين التشغيل.\n\nتنبيه: في المرحلة الحالية لا أقرأ بيانات المشروع المباشرة؛ سأوضح لك ذلك إذا سألت عن أرقام فعلية.',
+      text: 'أهلاً بك! أنا مساعد البطل الذكي. أستطيع قراءة ملخصات تشغيلية للطلبات والكباتن من Firestore عند سؤالك عنها، ثم تحليلها واقتراح خطوات التحسين.\n\nملاحظة: أعداد الطلبات الكلية دقيقة، لكن توزيع الحالات مبني على عينة محدودة من أحدث الطلبات. لا أقرأ حاليًا المدفوعات أو المحافظ أو الاشتراكات، ولا أنفّذ أي تعديل في النظام.',
     },
   ]);
   const [input, setInput] = useState('');
@@ -68,7 +68,7 @@ export const AIAssistantPage: React.FC = () => {
             <span className="text-xs font-bold tracking-wide">EL BATAL EXPRESS AI</span>
           </div>
           <h1 className="text-2xl font-black text-white sm:text-3xl">مساعد البطل الذكي</h1>
-          <p className="mt-1 text-sm text-zinc-400">مساعدك لفهم التشغيل والتوصيل والتخطيط والتقارير.</p>
+          <p className="mt-1 text-sm text-zinc-400">قراءة ملخصات الطلبات والكباتن وتحليل التشغيل والتقارير.</p>
         </div>
         <button
           type="button"
@@ -81,7 +81,7 @@ export const AIAssistantPage: React.FC = () => {
 
       <div className="flex items-start gap-3 rounded-2xl border border-amber-500/20 bg-amber-500/5 p-4 text-sm text-zinc-300">
         <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
-        <p>المحادثة متاحة للمسؤولين المسجلين فقط. هذه النسخة لا تملك وصولاً إلى بيانات Firestore المباشرة ولا تنفذ تغييرات على الطلبات أو المحافظ.</p>
+        <p>المحادثة متاحة للمسؤولين المعتمدين فقط. يمكنها قراءة ملخصات رقمية محدودة للطلبات والكباتن من Firestore عند الحاجة، دون أسماء أو هواتف أو مواقع أو أرصدة، ولا تنفّذ أي تغييرات على بيانات النظام.</p>
       </div>
 
       <section className="flex min-h-[560px] flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-[#0d1119] shadow-2xl shadow-black/20">
