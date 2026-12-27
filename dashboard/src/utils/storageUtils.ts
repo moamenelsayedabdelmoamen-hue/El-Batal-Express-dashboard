@@ -11,13 +11,24 @@ export interface StorageImageResolution {
 }
 
 function isDirectWebUrl(value: string): boolean {
-  const lower = value.toLowerCase();
-  return (
-    lower.startsWith('http://') ||
-    lower.startsWith('https://') ||
-    lower.startsWith('data:image/') ||
-    lower.startsWith('blob:')
-  );
+  const candidate = value.trim();
+  if (/^data:image\/(?:jpe?g|png|webp|gif);base64,/i.test(candidate)) {
+    return true;
+  }
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) {
+      return true;
+    }
+    return (
+      parsed.protocol === 'blob:' &&
+      typeof window !== 'undefined' &&
+      parsed.origin === window.location.origin
+    );
+  } catch {
+    return false;
+  }
 }
 
 function isLocalDeviceUri(value: string): boolean {
