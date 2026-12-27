@@ -119,15 +119,15 @@ export const FirebaseImage: React.FC<FirebaseImageProps> = ({
   }
 
   return (
-    <img
-      src={safeResolvedUrl}
-      alt={alt}
+    <div
+      role="img"
+      aria-label={alt}
       onClick={onClick}
-      onError={handleImageError}
-      referrerPolicy="no-referrer"
-      className={`${className} object-cover shrink-0 ${
-        onClick ? 'cursor-pointer hover:opacity-90 transition-opacity' : ''
-      }`}
+      className={className}
+      style={{
+        backgroundImage: `url("${safeResolvedUrl.replace(/["\\\n\r]/g, "")}")`,
+        backgroundPosition: "center",
+        backgroundSize: "cover",
+      }}
     />
-  );
-};
+  );};
