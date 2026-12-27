@@ -4,6 +4,7 @@ import { Sidebar } from '../components/common/Sidebar';
 import { Header } from '../components/common/Header';
 import { InDashboardAlertBanner } from '../components/common/NotificationCenter';
 import { BatalAiAssistant } from '../components/common/BatalAiAssistant';
+import { NotificationProvider } from '../contexts/NotificationContext';
 
 export const DashboardLayout: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -46,7 +47,8 @@ export const DashboardLayout: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#090b10] text-zinc-100 flex flex-row-reverse" dir="rtl">
+    <NotificationProvider>
+      <div className="min-h-screen bg-[#090b10] text-zinc-100 flex flex-row-reverse" dir="rtl">
       <Sidebar isOpen={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} />
       <div className="flex-1 min-w-0 flex flex-col lg:mr-72 transition-all duration-300">
         <Header
@@ -61,6 +63,7 @@ export const DashboardLayout: React.FC = () => {
         </main>
         <BatalAiAssistant />
       </div>
-    </div>
+      </div>
+    </NotificationProvider>
   );
 };
