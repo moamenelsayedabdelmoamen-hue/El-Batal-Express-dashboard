@@ -578,9 +578,25 @@ async function requireAdminUid(
   claims: Record<string, unknown>
 ): Promise<string> {
   const cleanUid = typeof uid === "string" ? uid.trim() : "";
-  const adminDoc = cleanUid
-    ? await getFirestore().collection("admins").doc(cleanUid).get()
-    : null;
+  let adminDoc: FirebaseFirestore.DocumentSnapshot | null = null;
+
+  // A verified, allowlisted admin email can be authorized without depending on
+  // an optional profile-document read. If that read fails, the validator below
+  // still enforces the verified-email allowlist; it never grants access by default.
+  if (cleanUid) {
+    try {
+      adminDoc = await getFirestore().collection("admins").doc(cleanUid).get();
+    } catch (err) {
+      logger.warn("Admin profile lookup failed; evaluating verified email allowlist", {
+        uid: cleanUid,
+        code: err && typeof err === "object" && "code" in err
+          ? String((err as {code?: unknown}).code ?? "unknown")
+          : "unknown",
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
   try {
     const verified = evaluateVerifiedAdminAccess({
       authContext: cleanUid ? {uid: cleanUid, token: claims} : undefined,
