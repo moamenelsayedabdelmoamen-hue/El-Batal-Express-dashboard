@@ -25,6 +25,7 @@ import {ManualSubscriptionsServerService} from "./manualSubscriptionsService.js"
 import {OrderServerService} from "./ordersService.js";
 import {getCairoTimeContext, getCaptainShiftKeyAtTime, isCaptainInActiveShift} from "./shifts.js";
 import {generateBatalAiAnswer} from "./aiAssistant.js";
+import {getBatalAiOperationalContext} from "./aiOperationalContext.js";
 import {DomainHttpsError, ReassignTaskPayload} from "./types.js";
 import {
   assertMerchantAndSubscriptionValid,
@@ -587,8 +588,7 @@ const alibabaQwenApiKey = defineSecret("ALIBABA_QWEN_API_KEY");
 
 /**
  * Admin-only callable endpoint for the Batal Express AI assistant.
- * Business context is intentionally not fetched from Firestore in this first
- * safe integration step; only explicitly supplied, bounded context is sent.
+ * It loads only bounded, aggregate, read-only operational context from approved collections.
  */
 export const askBatalAI = onCall(
   {
@@ -604,8 +604,23 @@ export const askBatalAI = onCall(
       (request.auth?.token ?? {}) as Record<string, unknown>
     );
     const payload = (request.data ?? {}) as Record<string, unknown>;
+    const message = typeof payload.message === "string" ? payload.message : "";
+
+    let operationalContext = "";
+    try {
+      operationalContext = await getBatalAiOperationalContext(getFirestore(), message);
+    } catch (err) {
+      logger.error("Batal AI read-only operational context lookup failed", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      throw new HttpsError(
+        "unavailable",
+        "تعذر قراءة ملخص بيانات التشغيل حالياً. حاول مرة أخرى."
+      );
+    }
+
     return generateBatalAiAnswer(
-      {message: payload.message, context: payload.context},
+      {message, context: operationalContext},
       alibabaQwenApiKey.value()
     );
   }
