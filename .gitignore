@@ -14,7 +14,9 @@
 .externalNativeBuild
 .cxx
 local.properties
-.env
+# Environment files may contain credentials; keep only the example template tracked.
+.env*
+!.env.example
 debug.keystore
 *-debug.log
 node_modules
