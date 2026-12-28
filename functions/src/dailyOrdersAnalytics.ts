@@ -1,0 +1,169 @@
+/**
+ * Pure aggregation helpers for the daily_orders analytics table.
+ *
+ * This module deliberately performs no Firebase or Supabase I/O. It is safe to
+ * unit-test and review before a scheduled sync or Firestore trigger is enabled.
+ */
+export interface DailyOrderAggregate {
+  merchantId: string;
+  orderDate: string;
+  totalOrders: number;
+  completedOrders: number;
+  cancelledOrders: number;
+  pendingOrders: number;
+  averageDeliveryMinutes: number | null;
+}
+
+type OrderRecord = Record<string, unknown>;
+
+const COMPLETED_STATUSES = new Set(["delivered", "completed", "done"]);
+const CANCELLED_STATUSES = new Set([
+  "cancelled",
+  "canceled",
+  "rejected",
+  "merchant_cancelled",
+  "admin_cancelled",
+]);
+const PENDING_STATUSES = new Set([
+  "pending",
+  "searching",
+  "assigned",
+  "offered",
+  "accepted",
+  "preparing",
+  "ready",
+  "ready_for_pickup",
+  "picked_up",
+  "en_route",
+  "out_for_delivery",
+  "delivering",
+  "on_the_way",
+]);
+
+function readString(record: OrderRecord, ...keys: string[]): string {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return "";
+}
+
+/** Accepts Firestore Timestamp, Date, epoch milliseconds, or ISO date strings. */
+export function readOrderTimestamp(value: unknown): number | null {
+  if (value instanceof Date) {
+    const ms = value.getTime();
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (typeof value === "number" && Number.isFinite(value)) {
+    // Firestore/application timestamps in this project are represented in ms.
+    return value > 0 ? value : null;
+  }
+  if (typeof value === "string" && value.trim()) {
+    const ms = Date.parse(value);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (value && typeof value === "object") {
+    const candidate = value as {toMillis?: () => number; toDate?: () => Date};
+    try {
+      if (typeof candidate.toMillis === "function") {
+        const ms = candidate.toMillis();
+        return Number.isFinite(ms) && ms > 0 ? ms : null;
+      }
+      if (typeof candidate.toDate === "function") {
+        const ms = candidate.toDate().getTime();
+        return Number.isFinite(ms) && ms > 0 ? ms : null;
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/** Derives a calendar date using the IANA timezone, not a fixed UTC offset. */
+export function cairoDateKey(timestampMs: number): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Cairo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date(timestampMs));
+  const values = new Map(parts.map((part) => [part.type, part.value]));
+  const year = values.get("year");
+  const month = values.get("month");
+  const day = values.get("day");
+  if (!year || !month || !day) {
+    throw new Error("Unable to derive Africa/Cairo calendar date");
+  }
+  return `${year}-${month}-${day}`;
+}
+
+function normalizedStatus(order: OrderRecord): string {
+  return readString(order, "status", "orderStatus", "order_status")
+    .toLowerCase()
+    .replace(/[\\s-]+/g, "_");
+}
+
+/**
+ * Groups valid order documents by merchant and Cairo calendar day.
+ * Documents without a merchant identifier or creation timestamp are skipped
+ * rather than silently assigned to the wrong merchant/day.
+ */
+export function aggregateDailyOrders(
+  orders: Array<{id: string; data: OrderRecord}>
+): DailyOrderAggregate[] {
+  const groups = new Map<string, DailyOrderAggregate & {deliveryMinutesTotal: number; deliverySamples: number}>();
+
+  for (const document of orders) {
+    const order = document.data;
+    const merchantId = readString(order, "merchantId", "restaurantId", "storeId");
+    const createdAt = readOrderTimestamp(
+      order.createdAt ?? order.created_at ?? order.orderCreatedAt ?? order.timestamp
+    );
+    if (!merchantId || createdAt === null) continue;
+
+    const orderDate = cairoDateKey(createdAt);
+    const key = `${merchantId}::${orderDate}`;
+    let aggregate = groups.get(key);
+    if (!aggregate) {
+      aggregate = {
+        merchantId,
+        orderDate,
+        totalOrders: 0,
+        completedOrders: 0,
+        cancelledOrders: 0,
+        pendingOrders: 0,
+        averageDeliveryMinutes: null,
+        deliveryMinutesTotal: 0,
+        deliverySamples: 0,
+      };
+      groups.set(key, aggregate);
+    }
+
+    aggregate.totalOrders += 1;
+    const status = normalizedStatus(order);
+    if (COMPLETED_STATUSES.has(status)) {
+      aggregate.completedOrders += 1;
+      const deliveredAt = readOrderTimestamp(
+        order.deliveredAt ?? order.completedAt ?? order.delivered_at ?? order.completed_at
+      );
+      if (deliveredAt !== null && deliveredAt >= createdAt) {
+        aggregate.deliveryMinutesTotal += (deliveredAt - createdAt) / 60_000;
+        aggregate.deliverySamples += 1;
+      }
+    } else if (CANCELLED_STATUSES.has(status)) {
+      aggregate.cancelledOrders += 1;
+    } else if (PENDING_STATUSES.has(status)) {
+      aggregate.pendingOrders += 1;
+    }
+  }
+
+  return Array.from(groups.values())
+    .map(({deliveryMinutesTotal, deliverySamples, ...aggregate}) => ({
+      ...aggregate,
+      averageDeliveryMinutes: deliverySamples > 0
+        ? Math.round((deliveryMinutesTotal / deliverySamples) * 100) / 100
+        : null,
+    }))
+    .sort((a, b) => a.orderDate.localeCompare(b.orderDate) || a.merchantId.localeCompare(b.merchantId));
+}
