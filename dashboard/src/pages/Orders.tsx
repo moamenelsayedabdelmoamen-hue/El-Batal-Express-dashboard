@@ -188,19 +188,21 @@ export const OrdersPage: React.FC = () => {
     }
   }, [restaurantParam, orders]);
 
-  const fetchOrders = async () => {
+  const fetchOrders = async (includeOrders = true) => {
     setLoading(true);
     try {
       const [resOrders, resCaptains, resMerchants] = await Promise.all([
-        OrderService.getAll(),
+        includeOrders ? OrderService.getAll() : Promise.resolve(null),
         CaptainService.getAll(),
         RestaurantService.getAll(),
       ]);
-      setOrders(resOrders.data);
+      // The realtime listener is the primary source for orders on initial load.
+      // Keep an explicit read for user-triggered refreshes after order actions.
+      if (resOrders) setOrders(resOrders.data);
       setCaptains(resCaptains.data);
       setMerchants(resMerchants.data);
     } catch (err) {
-      console.error('Failed to load orders, captains, or merchants:', err);
+      console.error('Failed to load order support data:', err);
       toastError('فشل تحميل بيانات الطلبات');
     } finally {
       setLoading(false);
@@ -208,12 +210,24 @@ export const OrdersPage: React.FC = () => {
   };
 
   useEffect(() => {
-    fetchOrders();
+    let fallbackLoaded = false;
+    void fetchOrders(false);
     const unsubscribe = OrderService.subscribeToOrders(
       (liveOrders) => setOrders(liveOrders),
-      () => toastError('انقطع الاتصال المباشر بتحديثات الطلبات')
+      async () => {
+        toastError('انقطع الاتصال المباشر بتحديثات الطلبات');
+        // Read the collection once only if the realtime listener fails.
+        if (fallbackLoaded) return;
+        fallbackLoaded = true;
+        try {
+          const fallback = await OrderService.getAll();
+          setOrders(fallback.data);
+        } catch (error) {
+          console.error('Failed to load fallback orders:', error);
+        }
+      }
     );
-    return unsubscribe;
+    return () => unsubscribe();
   }, []);
 
   // Keep the open details modal synchronized with Firestore so dispatch events
