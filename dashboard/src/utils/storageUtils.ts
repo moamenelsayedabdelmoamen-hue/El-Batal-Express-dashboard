@@ -14,7 +14,7 @@ function toSafeDisplayImageUrl(value: string): string | null {
   const candidate = value.trim();
   if (!candidate) return null;
 
-  if (/^data:image\\/(?:jpe?g|png|webp|gif);base64,/i.test(candidate)) {
+  if (/^data:image\/(?:jpe?g|png|webp|gif);base64,/i.test(candidate)) {
     return candidate;
   }
 
@@ -39,7 +39,7 @@ function toSafeDisplayImageUrl(value: string): string | null {
 
 function isDirectWebUrl(value: string): boolean {
   const candidate = value.trim();
-  if (/^data:image\\/(?:jpe?g|png|webp|gif);base64,/i.test(candidate)) {
+  if (/^data:image\/(?:jpe?g|png|webp|gif);base64,/i.test(candidate)) {
     return true;
   }
 
