@@ -5,6 +5,7 @@ import { Header } from '../components/common/Header';
 import { CommandPalette } from '../components/common/CommandPalette';
 import { InDashboardAlertBanner } from '../components/common/NotificationCenter';
 import { NotificationProvider } from '../contexts/NotificationContext';
+import { BatalAiAssistant } from '../components/common/BatalAiAssistant';
 
 function getPageTitle(pathname: string): string {
   if (pathname.includes('/ai-assistant')) return 'مساعد البطل الذكي';
@@ -78,6 +79,7 @@ export const DashboardLayout: React.FC = () => {
       </div>
 
       <CommandPalette isOpen={searchOpen} onClose={() => setSearchOpen(false)} />
+      <BatalAiAssistant />
       </div>
     </NotificationProvider>
   );
