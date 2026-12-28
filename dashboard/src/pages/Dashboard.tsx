@@ -13,7 +13,7 @@ import {
   Search,
   Bike,
 } from 'lucide-react';
-import { DashboardStats, Order, Payment } from '../types';
+import { Captain, CaptainSchedule, DashboardStats, Order, Payment } from '../types';
 import { DashboardService, EMPTY_STATS } from '../services/dashboardService';
 import { PaymentService, computePaymentRevenueMetrics } from '../services/paymentService';
 import { StatusBadge } from '../components/common/StatusBadge';
@@ -21,6 +21,9 @@ import { EmptyState } from '../components/common/EmptyState';
 import { MetricsSummary } from '../components/dashboard/MetricsSummary';
 import { DashboardCharts } from '../components/dashboard/DashboardCharts';
 import { exportOrders } from '../utils/exportUtils';
+import { CaptainService } from '../services/captainService';
+import { ShiftService } from '../services/shiftService';
+import { computeCaptainShiftStatus } from '../utils/shiftUtils';
 
 type OrderFilterTab = 'all' | 'new' | 'in_progress' | 'delivered' | 'cancelled';
 
@@ -31,6 +34,7 @@ export const DashboardPage: React.FC = () => {
   const [allPayments, setAllPayments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [activeCaptainsWithinShift, setActiveCaptainsWithinShift] = useState<number | null>(null);
 
   const [statusTab, setStatusTab] = useState<OrderFilterTab>('all');
   const [orderSearch, setOrderSearch] = useState('');
@@ -75,6 +79,47 @@ export const DashboardPage: React.FC = () => {
 
     return () => unsubPayments();
   }, []);
+
+  useEffect(() => {
+    let liveCaptains: Captain[] = [];
+    let liveSchedules = new Map<string, CaptainSchedule>();
+    let captainsLoaded = false;
+    let schedulesLoaded = false;
+
+    const updateActiveCaptainCount = () => {
+      if (!captainsLoaded || !schedulesLoaded) return;
+      const count = liveCaptains.filter((captain) => {
+        const connected =
+          captain.isOnline === true ||
+          captain.status === 'online' ||
+          captain.status === 'busy';
+        return connected && computeCaptainShiftStatus(liveSchedules.get(captain.id)).status === 'active';
+      }).length;
+      setActiveCaptainsWithinShift(count);
+    };
+
+    const unsubscribeCaptains = CaptainService.subscribeAll((captains) => {
+      liveCaptains = captains;
+      captainsLoaded = true;
+      updateActiveCaptainCount();
+    });
+    const unsubscribeSchedules = ShiftService.subscribeAllSchedules((schedules) => {
+      liveSchedules = schedules;
+      schedulesLoaded = true;
+      updateActiveCaptainCount();
+    });
+    const shiftClock = window.setInterval(updateActiveCaptainCount, 60_000);
+
+    return () => {
+      unsubscribeCaptains();
+      unsubscribeSchedules();
+      window.clearInterval(shiftClock);
+    };
+  }, []);
+
+  const displayStats = stats
+    ? { ...stats, activeCaptains: activeCaptainsWithinShift ?? stats.activeCaptains }
+    : EMPTY_STATS;
 
   const handleRefresh = () => {
     setRefreshing(true);
@@ -232,7 +277,7 @@ export const DashboardPage: React.FC = () => {
       </div>
 
       {/* 4 Core KPI Spotlight Cards */}
-      <MetricsSummary stats={stats || EMPTY_STATS} orders={allOrders} />
+      <MetricsSummary stats={displayStats} orders={allOrders} />
 
       {/* Recharts Interactive Charts Row */}
       <DashboardCharts orders={allOrders} payments={allPayments} />
