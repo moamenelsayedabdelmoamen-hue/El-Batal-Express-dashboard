@@ -58,6 +58,14 @@ describe("Daily orders analytics aggregation", () => {
 
     assert.deepEqual(rows, [
       {
+        merchant_ref: createMerchantAnalyticsRef("m2", "0123456789abcdef0123456789abcdef"),
+        order_date: "2026-12-28",
+        total_orders: 1,
+        completed_orders: 0,
+        cancelled_orders: 0,
+        pending_orders: 1,
+        average_delivery_minutes: null,
+      },      {
         merchant_ref: createMerchantAnalyticsRef("m1", "0123456789abcdef0123456789abcdef"),
         order_date: "2026-12-28",
         total_orders: 4,
@@ -66,15 +74,7 @@ describe("Daily orders analytics aggregation", () => {
         pending_orders: 1,
         average_delivery_minutes: 35,
       },
-      {
-        merchant_ref: createMerchantAnalyticsRef("m2", "0123456789abcdef0123456789abcdef"),
-        order_date: "2026-12-28",
-        total_orders: 1,
-        completed_orders: 0,
-        cancelled_orders: 0,
-        pending_orders: 1,
-        average_delivery_minutes: null,
-      },
+
     ]);
   });
 
