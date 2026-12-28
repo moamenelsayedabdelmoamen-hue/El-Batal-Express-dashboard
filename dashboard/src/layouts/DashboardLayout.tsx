@@ -32,8 +32,24 @@ function getPageTitle(pathname: string): string {
 export const DashboardLayout: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return localStorage.getItem('elbatal-dashboard-theme') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
   const location = useLocation();
   const pageTitle = getPageTitle(location.pathname);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem('elbatal-dashboard-theme', theme);
+    } catch {
+      // Theme remains available for the current session if storage is unavailable.
+    }
+  }, [theme]);
   const isHomeDashboard = location.pathname === '/dashboard' || location.pathname === '/';
 
   useEffect(() => {
@@ -59,6 +75,8 @@ export const DashboardLayout: React.FC = () => {
           title={pageTitle}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           onOpenSearch={() => setSearchOpen(true)}
+          theme={theme}
+          onToggleTheme={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}
         />
 
         {/* Real-Time In-Dashboard Alert Banner for New Orders & Captain Assignment Failures */}
