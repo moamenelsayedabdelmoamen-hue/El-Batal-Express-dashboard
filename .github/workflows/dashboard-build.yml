@@ -36,4 +36,7 @@ jobs:
         with:
           node-version: 20
       - run: npm install
-      - run: npm run build
+      - name: Type-check dashboard
+        run: npm run lint
+      - name: Build dashboard
+        run: npm run build
