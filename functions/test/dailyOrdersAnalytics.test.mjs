@@ -54,26 +54,26 @@ describe("Daily orders analytics aggregation", () => {
       {id: "g", data: {
         merchantId: "m1", status: "delivered",
       }},
-    ]);
+    ], "0123456789abcdef0123456789abcdef");
 
     assert.deepEqual(rows, [
       {
-        merchantId: "m1",
-        orderDate: "2026-12-28",
-        totalOrders: 4,
-        completedOrders: 2,
-        cancelledOrders: 1,
-        pendingOrders: 1,
-        averageDeliveryMinutes: 35,
+        merchant_ref: createMerchantAnalyticsRef("m1", "0123456789abcdef0123456789abcdef"),
+        order_date: "2026-12-28",
+        total_orders: 4,
+        completed_orders: 2,
+        cancelled_orders: 1,
+        pending_orders: 1,
+        average_delivery_minutes: 35,
       },
       {
-        merchantId: "m2",
-        orderDate: "2026-12-28",
-        totalOrders: 1,
-        completedOrders: 0,
-        cancelledOrders: 0,
-        pendingOrders: 1,
-        averageDeliveryMinutes: null,
+        merchant_ref: createMerchantAnalyticsRef("m2", "0123456789abcdef0123456789abcdef"),
+        order_date: "2026-12-28",
+        total_orders: 1,
+        completed_orders: 0,
+        cancelled_orders: 0,
+        pending_orders: 1,
+        average_delivery_minutes: null,
       },
     ]);
   });
@@ -87,9 +87,9 @@ describe("Daily orders analytics aggregation", () => {
         createdAt: "2026-12-28T10:00:00.000Z",
         completedAt: "2026-12-28T09:00:00.000Z",
       },
-    }]);
-    assert.equal(row.averageDeliveryMinutes, null);
-    assert.equal(row.completedOrders, 1);
+    }], "0123456789abcdef0123456789abcdef");
+    assert.equal(row.average_delivery_minutes, null);
+    assert.equal(row.completed_orders, 1);
   });
 });
 
