@@ -1,6 +1,5 @@
 import { DashboardStats, Order, Payment } from '../types';
 import { RestaurantService } from './restaurantService';
-import { CaptainService } from './captainService';
 import { OrderService } from './orderService';
 import { PaymentService, computePaymentRevenueMetrics } from './paymentService';
 import { getOrLoadCache } from './cacheService';
@@ -32,23 +31,23 @@ export const DashboardService = {
   }> {
     return getOrLoadCache('dashboard:overview', 5 * 60 * 1000, async () => {
     try {
-      const [restaurantsRes, captainsRes, ordersRes, paymentsRes] = await Promise.all([
+      const [restaurantsRes, ordersRes, paymentsRes] = await Promise.all([
         RestaurantService.getAll(),
-        CaptainService.getAll(),
         OrderService.getAll(),
         PaymentService.getAll(),
       ]);
 
       const restaurants = restaurantsRes.data;
-      const captains = captainsRes.data;
       const orders = ordersRes.data;
       const payments = paymentsRes.data;
 
       const totalRestaurants = restaurants.length;
       const activeRestaurants = restaurants.filter((r) => r.isActive).length;
 
-      const totalCaptains = captains.length;
-      const activeCaptains = captains.filter((c) => c.status === 'online' || c.status === 'busy').length;
+      // Captain totals and shift-aware activity are supplied by the dashboard's
+      // single realtime captain subscription to avoid a duplicate full read here.
+      const totalCaptains = 0;
+      const activeCaptains = 0;
 
       const totalOrders = orders.length;
       const completedOrders = orders.filter((o) => o.status === 'Delivered').length;
@@ -115,7 +114,7 @@ export const DashboardService = {
         recentOrders,
         allOrders: orders,
         allPayments: payments,
-        isLive: restaurantsRes.isLive || ordersRes.isLive || captainsRes.isLive,
+        isLive: restaurantsRes.isLive || ordersRes.isLive || paymentsRes.isLive,
       };
     } catch (error) {
       console.error('Error computing dashboard data:', error);

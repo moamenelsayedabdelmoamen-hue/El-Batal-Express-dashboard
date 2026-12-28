@@ -35,6 +35,7 @@ export const DashboardPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [activeCaptainsWithinShift, setActiveCaptainsWithinShift] = useState<number | null>(null);
+  const [totalCaptainsLive, setTotalCaptainsLive] = useState<number | null>(null);
 
   const [statusTab, setStatusTab] = useState<OrderFilterTab>('all');
   const [orderSearch, setOrderSearch] = useState('');
@@ -95,14 +96,26 @@ export const DashboardPage: React.FC = () => {
           captain.status === 'busy';
         return connected && computeCaptainShiftStatus(liveSchedules.get(captain.id)).status === 'active';
       }).length;
+      setTotalCaptainsLive(liveCaptains.length);
       setActiveCaptainsWithinShift(count);
     };
 
-    const unsubscribeCaptains = CaptainService.subscribeAll((captains) => {
-      liveCaptains = captains;
-      captainsLoaded = true;
-      updateActiveCaptainCount();
-    });
+    const unsubscribeCaptains = CaptainService.subscribeAll(
+      (captains) => {
+        liveCaptains = captains;
+        captainsLoaded = true;
+        updateActiveCaptainCount();
+      },
+      async (error) => {
+        console.warn('Captain realtime subscription failed; using one-time fallback:', error);
+        if (captainsLoaded) return;
+        const fallback = await CaptainService.getAll();
+        liveCaptains = fallback.data;
+        captainsLoaded = true;
+        setTotalCaptainsLive(fallback.data.length);
+        updateActiveCaptainCount();
+      }
+    );
     const unsubscribeSchedules = ShiftService.subscribeAllSchedules((schedules) => {
       liveSchedules = schedules;
       schedulesLoaded = true;
@@ -118,8 +131,16 @@ export const DashboardPage: React.FC = () => {
   }, []);
 
   const displayStats = stats
-    ? { ...stats, activeCaptains: activeCaptainsWithinShift ?? stats.activeCaptains }
-    : EMPTY_STATS;
+    ? {
+        ...stats,
+        totalCaptains: totalCaptainsLive ?? stats.totalCaptains,
+        activeCaptains: activeCaptainsWithinShift ?? stats.activeCaptains,
+      }
+    : {
+        ...EMPTY_STATS,
+        totalCaptains: totalCaptainsLive ?? EMPTY_STATS.totalCaptains,
+        activeCaptains: activeCaptainsWithinShift ?? EMPTY_STATS.activeCaptains,
+      };
 
   const handleRefresh = () => {
     setRefreshing(true);
