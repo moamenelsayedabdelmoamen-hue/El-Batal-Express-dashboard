@@ -34,6 +34,7 @@ export const DashboardLayout: React.FC = () => {
     if (pathname.includes('/wallet')) return 'محافظ الكباتن';
     if (pathname.includes('/captains')) return 'إدارة الكباتن';
     if (pathname.includes('/orders')) return 'إدارة الطلبات';
+    if (pathname.startsWith('/reports')) return 'التقارير والتحليلات';
     if (pathname.includes('/packages')) return 'إدارة الباقات وإعدادات فودافون كاش';
     if (pathname.includes('/subscription-requests')) return 'طلبات فودافون كاش';
     if (pathname.includes('/subscriptions')) return 'إدارة الاشتراكات';
