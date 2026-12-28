@@ -87,7 +87,7 @@ export function cairoDateKey(timestampMs: number): string {
 function normalizedStatus(order: OrderRecord): string {
   return readString(order, "status", "orderStatus", "order_status")
     .toLowerCase()
-    .replace(/[\\s-]+/g, "_");
+    .replace(/[\s-]+/g, "_");
 }
 
 /**
