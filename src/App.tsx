@@ -4,7 +4,7 @@ import { AuthProvider } from './contexts/AuthContext';
 import { ToastProvider } from './contexts/ToastContext';
 import { NotificationProvider } from './contexts/NotificationContext';
 import { ProtectedRoute } from './routes/ProtectedRoute';
-import { DashboardLayout } from './layouts/DashboardLayout';
+const DashboardLayout = lazy(() => import('./layouts/DashboardLayout').then((m) => ({ default: m.DashboardLayout })));
 
 import { LoginPage } from './pages/Login';
 import { RegisterAdminPage } from './pages/RegisterAdmin';
