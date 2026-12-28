@@ -66,8 +66,8 @@ export function SupabaseConnectionTestPage() {
         )}
 
         <p className="mt-6 text-xs leading-5 text-zinc-500">
-          Keep real credentials in a local .env.local file or your deployment
-          secret manager. Never commit secret keys to GitHub.
+          The publishable key is designed for browser use. Never place a
+          Supabase secret key or service_role key in frontend code or GitHub.
         </p>
       </section>
     </main>
