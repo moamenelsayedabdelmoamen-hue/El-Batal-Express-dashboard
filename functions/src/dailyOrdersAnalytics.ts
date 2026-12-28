@@ -153,9 +153,8 @@ export function aggregateDailyOrders(
       }
     } else if (CANCELLED_STATUSES.has(status)) {
       aggregate.cancelledOrders += 1;
-    } else if (PENDING_STATUSES.has(status) || !status || !COMPLETED_STATUSES.has(status)) {
-      // Unknown/new statuses remain visible as pending instead of disappearing
-      // from the status breakdown while still contributing to totalOrders.
+    } else {
+      // Known pending and unknown/new statuses remain visible as pending.
       aggregate.pendingOrders += 1;
     }
   }
