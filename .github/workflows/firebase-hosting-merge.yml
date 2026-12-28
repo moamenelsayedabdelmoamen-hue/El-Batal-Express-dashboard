@@ -27,11 +27,15 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24.12.0
 
       - name: Install dashboard dependencies
         working-directory: dashboard
         run: npm install
+
+      - name: Type-check dashboard
+        working-directory: dashboard
+        run: npm run lint
 
       - name: Build dashboard
         working-directory: dashboard
