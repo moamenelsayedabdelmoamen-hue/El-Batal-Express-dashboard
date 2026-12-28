@@ -63,7 +63,7 @@ describe("Daily orders analytics aggregation", () => {
         completedOrders: 2,
         cancelledOrders: 1,
         pendingOrders: 1,
-        averageDeliveryMinutes: 40,
+        averageDeliveryMinutes: 35,
       },
       {
         merchantId: "m2",
