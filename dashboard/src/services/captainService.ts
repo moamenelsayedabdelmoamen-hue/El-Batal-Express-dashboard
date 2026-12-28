@@ -53,6 +53,8 @@ function pickFirstValidImage(candidates: unknown[]): string {
 
 function mapDocToCaptain(id: string, data: Record<string, any>): Captain {
   const profileImage = pickFirstValidImage([
+    data.captainPhotoUrl,
+    data.personalImage,
     data.profileImagePath,
     data.profile_image_path,
     data.profileImage,
