@@ -21,6 +21,7 @@ import {
   UserCheck,
   Wallet,
   BellRing,
+  ChartNoAxesCombined,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotifications } from '../../contexts/NotificationContext';
@@ -61,6 +62,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       badgeCount: pendingCaptainRegistrationsCount,
     },
     { to: '/orders', label: 'الطلبات', icon: ShoppingBag },
+    { to: '/reports', label: 'التقارير', icon: ChartNoAxesCombined },
     { to: '/packages', label: 'الباقات', icon: Package },
     {
       to: '/subscription-requests',
