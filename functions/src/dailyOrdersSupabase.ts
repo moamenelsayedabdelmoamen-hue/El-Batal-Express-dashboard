@@ -1,4 +1,4 @@
-import {DailyOrderAggregate} from "./dailyOrdersAnalytics.js";
+import type {DailyOrderAggregate} from "./dailyOrdersAnalytics.js";
 
 export interface SupabaseAnalyticsConfig {
   url: string;
