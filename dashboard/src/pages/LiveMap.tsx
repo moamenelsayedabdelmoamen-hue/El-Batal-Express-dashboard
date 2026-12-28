@@ -33,6 +33,9 @@ export const LiveMapPage: React.FC = () => {
   const [resolvedCoordsMap, setResolvedCoordsMap] = useState<Record<string, Coordinates>>({});
   const [captains, setCaptains] = useState<Captain[]>([]);
   const [activeOrders, setActiveOrders] = useState<Order[]>([]);
+  const [connectedInShiftCaptains, setConnectedInShiftCaptains] = useState<Captain[]>([]);
+  const [offShiftCaptains, setOffShiftCaptains] = useState<Captain[]>([]);
+  const [activeRosterModal, setActiveRosterModal] = useState<'restaurants' | 'connected' | 'offShift' | 'trips' | null>(null);
 
   const [, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -176,12 +179,16 @@ export const LiveMapPage: React.FC = () => {
   }, [restaurants, selectedRestaurant]);
 
   // 2. Computed Live Statistics & Merchant Location Lists
+  const activeCaptainTrips = useMemo(
+    () => activeOrders.filter((order) => Boolean(order.captainId || order.captainName)),
+    [activeOrders]
+  );
+
   const stats = useMemo(() => {
     const restaurantsWithGps = restaurants.filter((r) => r.coords).length;
     const onlineCaptains = captains.filter((c) => c.isOnline || c.status === 'available' || c.status === 'busy');
     const availableCaptains = captains.filter((c) => c.status === 'available' || c.status === 'online');
     const busyCaptains = captains.filter((c) => c.status === 'busy');
-    const activeTripsCount = activeOrders.length;
 
     return {
       restaurantsWithGps,
@@ -190,9 +197,11 @@ export const LiveMapPage: React.FC = () => {
       availableCaptains: availableCaptains.length,
       busyCaptains: busyCaptains.length,
       totalCaptains: captains.length,
-      activeTripsCount,
+      activeTripsCount: activeCaptainTrips.length,
+      onShiftCaptains: connectedInShiftCaptains.length,
+      offShiftCaptains: offShiftCaptains.length,
     };
-  }, [restaurants, captains, activeOrders]);
+  }, [restaurants, captains, activeCaptainTrips, connectedInShiftCaptains, offShiftCaptains]);
 
   const plottedMerchants = useMemo(
     () => restaurants.filter((r) => Boolean(r.coords)),
@@ -390,6 +399,78 @@ export const LiveMapPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <button type="button" onClick={() => setActiveRosterModal('restaurants')} className="rounded-lg border border-zinc-800 bg-[#0d1017] p-2.5 text-xs text-zinc-300 hover:border-amber-500/50">عرض التجار على الخريطة ({stats.restaurantsWithGps})</button>
+        <button type="button" onClick={() => setActiveRosterModal('connected')} className="rounded-lg border border-zinc-800 bg-[#0d1017] p-2.5 text-xs text-zinc-300 hover:border-emerald-500/50">كباتن داخل الشفت ({stats.onShiftCaptains})</button>
+        <button type="button" onClick={() => setActiveRosterModal('offShift')} className="rounded-lg border border-zinc-800 bg-[#0d1017] p-2.5 text-xs text-zinc-300 hover:border-orange-500/50">كباتن خارج الشفت ({stats.offShiftCaptains})</button>
+        <button type="button" onClick={() => setActiveRosterModal('trips')} className="rounded-lg border border-zinc-800 bg-[#0d1017] p-2.5 text-xs text-zinc-300 hover:border-amber-500/50">تفاصيل الرحلات ({stats.activeTripsCount})</button>
+      </div>
+
+      {activeRosterModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-3 sm:p-6" onClick={() => setActiveRosterModal(null)} role="presentation">
+          <section role="dialog" aria-modal="true" aria-labelledby="live-roster-modal-title" dir="rtl" onClick={(event) => event.stopPropagation()} className="w-full max-w-2xl max-h-[85vh] overflow-hidden rounded-2xl border border-zinc-700 bg-[#111720] shadow-2xl flex flex-col">
+            <header className="flex items-center justify-between gap-3 border-b border-zinc-800 p-4 sm:p-5">
+              <div>
+                <h3 id="live-roster-modal-title" className="text-base sm:text-lg font-extrabold text-zinc-100">
+                  {activeRosterModal === 'restaurants' && 'كل التجار على الخريطة'}
+                  {activeRosterModal === 'connected' && 'الكباتن المتصلون داخل ساعات العمل'}
+                  {activeRosterModal === 'offShift' && 'كل الكباتن خارج ساعات العمل'}
+                  {activeRosterModal === 'trips' && 'تفاصيل الرحلات النشطة'}
+                </h3>
+                <p className="mt-1 text-xs text-zinc-400">
+                  {activeRosterModal === 'restaurants' && `عدد التجار: ${plottedMerchants.length}`}
+                  {activeRosterModal === 'connected' && `عدد الكباتن: ${connectedInShiftCaptains.length}`}
+                  {activeRosterModal === 'offShift' && `عدد الكباتن: ${offShiftCaptains.length}`}
+                  {activeRosterModal === 'trips' && `عدد الرحلات: ${activeCaptainTrips.length}`}
+                </p>
+              </div>
+              <button type="button" onClick={() => setActiveRosterModal(null)} aria-label="إغلاق النافذة" className="shrink-0 rounded-lg border border-zinc-700 p-2 text-zinc-300 hover:bg-zinc-800 hover:text-white"><X className="h-5 w-5" /></button>
+            </header>
+            <div className="overflow-y-auto p-3 sm:p-4 space-y-2">
+              {activeRosterModal === 'restaurants' && (
+                plottedMerchants.length ? plottedMerchants.map((merchant) => (
+                  <button type="button" key={merchant.id} onClick={() => { handleSelectRestaurant(merchant); setActiveRosterModal(null); }} className="w-full rounded-xl border border-zinc-800 bg-zinc-900/70 p-3 text-right hover:border-amber-500/50 hover:bg-zinc-800/80 transition-colors">
+                    <div className="flex items-center justify-between gap-3"><span className="font-bold text-sm text-zinc-100">{merchant.name}</span><span className="text-[11px] text-amber-300 shrink-0">عرض على الخريطة</span></div>
+                    <div className="mt-1 text-xs text-zinc-400">{merchant.address || 'لا يوجد عنوان مسجل'}</div>
+                    {merchant.phone && <div className="mt-1 text-xs text-zinc-500" dir="ltr">{merchant.phone}</div>}
+                  </button>
+                )) : <p className="p-8 text-center text-sm text-zinc-400">لا يوجد تجار لديهم مواقع محددة على الخريطة حالياً</p>
+              )}
+              {activeRosterModal === 'connected' && (
+                connectedInShiftCaptains.length ? connectedInShiftCaptains.map((captain) => (
+                  <button type="button" key={captain.id} onClick={() => { handleSelectCaptain(captain); setActiveRosterModal(null); }} className="w-full rounded-xl border border-zinc-800 bg-zinc-900/70 p-3 text-right hover:border-emerald-500/50 hover:bg-zinc-800/80 transition-colors">
+                    <div className="flex items-center justify-between gap-3"><span className="font-bold text-sm text-zinc-100">{captain.name}</span><span className="text-[11px] text-emerald-300 shrink-0">متصل داخل الشفت</span></div>
+                    <div className="mt-1 text-xs text-zinc-400" dir="ltr">{captain.phone || 'لا يوجد رقم هاتف'}</div>
+                  </button>
+                )) : <p className="p-8 text-center text-sm text-zinc-400">لا يوجد كباتن متصلون داخل ساعات العمل حالياً</p>
+              )}
+              {activeRosterModal === 'offShift' && (
+                offShiftCaptains.length ? offShiftCaptains.map((captain) => (
+                  <button type="button" key={captain.id} onClick={() => { handleSelectCaptain(captain); setActiveRosterModal(null); }} className="w-full rounded-xl border border-zinc-800 bg-zinc-900/70 p-3 text-right hover:border-orange-500/50 hover:bg-zinc-800/80 transition-colors">
+                    <div className="flex items-center justify-between gap-3"><span className="font-bold text-sm text-zinc-100">{captain.name}</span><span className="text-[11px] text-orange-300 shrink-0">خارج ساعات العمل</span></div>
+                    <div className="mt-1 text-xs text-zinc-400" dir="ltr">{captain.phone || 'لا يوجد رقم هاتف'}</div>
+                  </button>
+                )) : <p className="p-8 text-center text-sm text-zinc-400">لا يوجد كباتن خارج ساعات العمل حالياً</p>
+              )}
+              {activeRosterModal === 'trips' && (
+                activeCaptainTrips.length ? activeCaptainTrips.map((order) => {
+                  const assignedCaptain = captains.find((captain) => captain.id === order.captainId);
+                  return (
+                    <button type="button" key={order.id} onClick={() => { handleSelectOrder(order); setActiveRosterModal(null); }} className="w-full rounded-xl border border-zinc-800 bg-zinc-900/70 p-3 text-right hover:border-amber-500/50 hover:bg-zinc-800/80 transition-colors">
+                      <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-bold text-sm text-zinc-100">طلب #{order.orderNumber || order.id.slice(0, 8)}</span><span className="text-[11px] text-amber-300">{order.status}</span></div>
+                      <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                        <p className="text-zinc-300">الكابتن: <span className="font-bold text-zinc-100">{order.captainName || assignedCaptain?.name || 'كابتن غير محدد'}</span></p>
+                        <p className="text-zinc-300">التاجر: <span className="font-bold text-zinc-100">{order.restaurantName || 'تاجر غير محدد'}</span></p>
+                      </div>
+                    </button>
+                  );
+                }) : <p className="p-8 text-center text-sm text-zinc-400">لا توجد رحلات نشطة مسندة إلى كباتن حالياً</p>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
 
       {/* Filter and Search Bar */}
       <div className="p-4 rounded-2xl bg-[#0d1017] border border-zinc-800/80 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 shadow-md">
@@ -629,6 +710,10 @@ export const LiveMapPage: React.FC = () => {
 
       {/* Main Interactive Map Viewer */}
       <LiveMapViewer
+        onShiftRosterChange={({ connectedInShiftCaptains: connected, offShiftCaptains: offShift }) => {
+          setConnectedInShiftCaptains(connected);
+          setOffShiftCaptains(offShift);
+        }}
         restaurants={restaurants}
         captains={captains}
         activeOrders={activeOrders}
