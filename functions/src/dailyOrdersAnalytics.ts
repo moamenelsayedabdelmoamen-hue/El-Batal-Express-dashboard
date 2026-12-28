@@ -24,22 +24,6 @@ const CANCELLED_STATUSES = new Set([
   "merchant_cancelled",
   "admin_cancelled",
 ]);
-const PENDING_STATUSES = new Set([
-  "pending",
-  "searching",
-  "assigned",
-  "offered",
-  "accepted",
-  "preparing",
-  "ready",
-  "ready_for_pickup",
-  "picked_up",
-  "en_route",
-  "out_for_delivery",
-  "delivering",
-  "on_the_way",
-]);
-
 function readString(record: OrderRecord, ...keys: string[]): string {
   for (const key of keys) {
     const value = record[key];
