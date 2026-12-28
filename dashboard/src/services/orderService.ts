@@ -551,6 +551,8 @@ function mapDocToOrder(
     captainName: realCaptainName,
     receiptImageUrl: rawReceiptUrl,
     receiptImagePath: rawReceiptPath,
+    // Preserve the merchant-entered service fee separately from the captain delivery fee.
+    serviceFee: String(data.serviceFee ?? data.price ?? '').trim(),
     subtotal:
       typeof data.subtotal === 'number'
         ? data.subtotal
