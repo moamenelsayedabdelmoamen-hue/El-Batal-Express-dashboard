@@ -1,3 +1,5 @@
+import {createHmac} from "node:crypto";
+
 /**
  * Pure aggregation helpers for the daily_orders analytics table.
  *
@@ -151,4 +153,18 @@ export function aggregateDailyOrders(
         : null,
     }))
     .sort((a, b) => a.orderDate.localeCompare(b.orderDate) || a.merchantId.localeCompare(b.merchantId));
+}
+
+
+/**
+ * Produces a stable, non-reversible analytics identifier for a merchant.
+ * The HMAC key must come from a server-only secret (never client config).
+ */
+export function createMerchantAnalyticsRef(merchantId: string, hmacSecret: string): string {
+  const normalizedId = merchantId.trim();
+  if (!normalizedId) throw new Error("merchantId is required");
+  if (hmacSecret.length < 32) {
+    throw new Error("Analytics HMAC secret must contain at least 32 characters");
+  }
+  return `m_${createHmac("sha256", hmacSecret).update(normalizedId, "utf8").digest("hex")}`;
 }
