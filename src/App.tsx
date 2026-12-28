@@ -64,6 +64,10 @@ export default function App() {
                   <Route element={<DashboardLayout />}>
                     <Route path="/dashboard" element={<DashboardPage />} />
                     <Route path="/reports" element={<ReportsPage />} />
+                    <Route path="/reports/merchants" element={<ReportsPage />} />
+                    <Route path="/reports/captains" element={<ReportsPage />} />
+                    <Route path="/reports/orders" element={<ReportsPage />} />
+                    <Route path="/reports/system" element={<ReportsPage />} />
                     <Route path="/live-map" element={<LiveMapPage />} />
                     <Route path="/send-order" element={<SendOrderPage />} />
                     <Route path="/shifts" element={<CaptainShiftsPage />} />
