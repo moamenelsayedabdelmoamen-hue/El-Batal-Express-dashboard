@@ -7,13 +7,13 @@ import {createHmac} from "node:crypto";
  * unit-test and review before a scheduled sync or Firestore trigger is enabled.
  */
 export interface DailyOrderAggregate {
-  merchantId: string;
-  orderDate: string;
-  totalOrders: number;
-  completedOrders: number;
-  cancelledOrders: number;
-  pendingOrders: number;
-  averageDeliveryMinutes: number | null;
+  merchant_ref: string;
+  order_date: string;
+  total_orders: number;
+  completed_orders: number;
+  cancelled_orders: number;
+  pending_orders: number;
+  average_delivery_minutes: number | null;
 }
 
 type OrderRecord = Record<string, unknown>;
@@ -96,8 +96,10 @@ function normalizedStatus(order: OrderRecord): string {
  * rather than silently assigned to the wrong merchant/day.
  */
 export function aggregateDailyOrders(
-  orders: Array<{id: string; data: OrderRecord}>
+  orders: Array<{id: string; data: OrderRecord}>,
+  hmacSecret: string
 ): DailyOrderAggregate[] {
+  if (hmacSecret.length < 32) throw new Error("Analytics HMAC secret must contain at least 32 characters");
   const groups = new Map<string, DailyOrderAggregate & {deliveryMinutesTotal: number; deliverySamples: number}>();
 
   for (const document of orders) {
@@ -113,23 +115,23 @@ export function aggregateDailyOrders(
     let aggregate = groups.get(key);
     if (!aggregate) {
       aggregate = {
-        merchantId,
-        orderDate,
-        totalOrders: 0,
-        completedOrders: 0,
-        cancelledOrders: 0,
-        pendingOrders: 0,
-        averageDeliveryMinutes: null,
+        merchant_ref: createMerchantAnalyticsRef(merchantId, hmacSecret),
+        order_date: orderDate,
+        total_orders: 0,
+        completed_orders: 0,
+        cancelled_orders: 0,
+        pending_orders: 0,
+        average_delivery_minutes: null,
         deliveryMinutesTotal: 0,
         deliverySamples: 0,
       };
       groups.set(key, aggregate);
     }
 
-    aggregate.totalOrders += 1;
+    aggregate.total_orders += 1;
     const status = normalizedStatus(order);
     if (COMPLETED_STATUSES.has(status)) {
-      aggregate.completedOrders += 1;
+      aggregate.completed_orders += 1;
       const deliveredAt = readOrderTimestamp(
         order.deliveredAt ?? order.completedAt ?? order.delivered_at ?? order.completed_at
       );
@@ -138,21 +140,21 @@ export function aggregateDailyOrders(
         aggregate.deliverySamples += 1;
       }
     } else if (CANCELLED_STATUSES.has(status)) {
-      aggregate.cancelledOrders += 1;
+      aggregate.cancelled_orders += 1;
     } else {
       // Known pending and unknown/new statuses remain visible as pending.
-      aggregate.pendingOrders += 1;
+      aggregate.pending_orders += 1;
     }
   }
 
   return Array.from(groups.values())
     .map(({deliveryMinutesTotal, deliverySamples, ...aggregate}) => ({
       ...aggregate,
-      averageDeliveryMinutes: deliverySamples > 0
+      average_delivery_minutes: deliverySamples > 0
         ? Math.round((deliveryMinutesTotal / deliverySamples) * 100) / 100
         : null,
     }))
-    .sort((a, b) => a.orderDate.localeCompare(b.orderDate) || a.merchantId.localeCompare(b.merchantId));
+    .sort((a, b) => a.order_date.localeCompare(b.order_date) || a.merchant_ref.localeCompare(b.merchant_ref));
 }
 
 
