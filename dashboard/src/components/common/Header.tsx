@@ -1,5 +1,5 @@
 import React from 'react';
-import { Menu, Search, Shield } from 'lucide-react';
+import { Menu, Search, Shield, Sun, Moon } from 'lucide-react';
 import { NotificationCenter } from './NotificationCenter';
 import { useAuth } from '../../contexts/AuthContext';
 
@@ -7,12 +7,16 @@ interface HeaderProps {
   title: string;
   onOpenMobileMenu: () => void;
   onOpenSearch: () => void;
+  theme: 'dark' | 'light';
+  onToggleTheme: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   title,
   onOpenMobileMenu,
   onOpenSearch,
+  theme,
+  onToggleTheme,
 }) => {
   const { user } = useAuth();
   // Validate the Firebase Storage URL, then render it like the working sidebar avatar.
@@ -63,6 +67,13 @@ export const Header: React.FC<HeaderProps> = ({
       </button>
 
       <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        <button type="button" onClick={onToggleTheme}
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#1f2633] bg-[#090b10] px-2.5 py-2 text-xs font-bold text-zinc-200 hover:border-amber-500/50 hover:text-amber-400 transition-colors"
+          aria-label={theme === 'dark' ? 'تفعيل الوضع النهاري' : 'تفعيل الوضع الداكن'}
+          title={theme === 'dark' ? 'تفعيل الوضع النهاري' : 'تفعيل الوضع الداكن'}>
+          {theme === 'dark' ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
+          <span className="hidden lg:inline">{theme === 'dark' ? 'الوضع النهاري' : 'الوضع الداكن'}</span>
+        </button>
         <button
           type="button"
           onClick={onOpenSearch}

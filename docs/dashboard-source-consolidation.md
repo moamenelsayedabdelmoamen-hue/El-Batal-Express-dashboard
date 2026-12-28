@@ -12,9 +12,11 @@ The production build and Firebase Hosting workflow use `dashboard/` as the dashb
 
 ### Intentionally retained
 
-The root `src/` directory has **not** been deleted or renamed. The two trees contain 91 same-relative-path files: 64 are byte-identical and 27 differ. They also contain 5 root-only paths and 6 dashboard-only paths. The differing files include application entry points, authentication, Firebase setup, navigation/layout, map, order and subscription services, and large page components. Replacing these wholesale would risk losing behavior.
+The root `src/` directory has **not** been deleted or renamed. The two trees contain 94 same-relative-path files: 67 are byte-identical and 27 differ. They also contain 2 root-only image assets and 6 dashboard-only paths. The differing files include application entry points, authentication, Firebase setup, navigation/layout, map, order and subscription services, and large page components. Replacing these wholesale would risk losing behavior.
 
 The two root-only image assets are referenced by the legacy root landing page; the active dashboard landing page uses its own image assets. They are therefore not copied as unused duplicates.
+
+The active dashboard has since restored the legacy light/dark theme toggle and its CSS overrides while retaining the newer quick search, notification center, Firebase App Check/Performance integration, and Crashlytics routing.
 
 ## Remaining consolidation work
 
