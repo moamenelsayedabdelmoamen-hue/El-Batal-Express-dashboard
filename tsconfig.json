@@ -18,18 +18,12 @@
     "resolveJsonModule": true,
     "paths": {
       "@/*": [
-        "./dashboard/*"
+        "./*"
       ]
     },
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": [
-    "dashboard/src",
-    "dashboard/vite.config.ts"
-  ],
-  "exclude": [
-    "node_modules",
-    "dist"
-  ]
+  "include": ["src", "vite.config.ts"],
+  "exclude": ["node_modules", "dist"]
 }
