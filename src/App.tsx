@@ -31,6 +31,7 @@ const CaptainShiftsPage = lazy(() => import('./pages/CaptainShifts').then((m) =>
 const CaptainRegistrationsPage = lazy(() => import('./pages/CaptainRegistrations').then((m) => ({ default: m.CaptainRegistrationsPage })));
 const CaptainNotificationsPage = lazy(() => import('./pages/CaptainNotifications').then((m) => ({ default: m.CaptainNotificationsPage })));
 const SupabaseConnectionTestPage = lazy(() => import('./pages/SupabaseConnectionTest').then((m) => ({ default: m.SupabaseConnectionTestPage })));
+const ReportsPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.ReportsPage })));
 
 function AdminRouteFallback() {
   return (
@@ -62,6 +63,7 @@ export default function App() {
                 <Route element={<ProtectedRoute />}>
                   <Route element={<DashboardLayout />}>
                     <Route path="/dashboard" element={<DashboardPage />} />
+                    <Route path="/reports" element={<ReportsPage />} />
                     <Route path="/live-map" element={<LiveMapPage />} />
                     <Route path="/send-order" element={<SendOrderPage />} />
                     <Route path="/shifts" element={<CaptainShiftsPage />} />
