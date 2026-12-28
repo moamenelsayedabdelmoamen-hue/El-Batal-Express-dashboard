@@ -2,6 +2,7 @@ import {describe, it} from "node:test";
 import assert from "node:assert/strict";
 import {
   aggregateDailyOrders,
+  createMerchantAnalyticsRef,
   cairoDateKey,
   readOrderTimestamp,
 } from "../lib/dailyOrdersAnalytics.js";
@@ -89,5 +90,26 @@ describe("Daily orders analytics aggregation", () => {
     }]);
     assert.equal(row.averageDeliveryMinutes, null);
     assert.equal(row.completedOrders, 1);
+  });
+});
+
+
+describe("Merchant analytics pseudonymous references", () => {
+  it("is deterministic and does not expose the original merchant identifier", () => {
+    const secret = "0123456789abcdef0123456789abcdef";
+    const first = createMerchantAnalyticsRef("merchant-private-123", secret);
+    assert.equal(first, createMerchantAnalyticsRef("merchant-private-123", secret));
+    assert.match(first, /^m_[a-f0-9]{64}$/);
+    assert.equal(first.includes("merchant-private-123"), false);
+  });
+
+  it("separates merchants and rejects missing or weak inputs", () => {
+    const secret = "0123456789abcdef0123456789abcdef";
+    assert.notEqual(
+      createMerchantAnalyticsRef("merchant-a", secret),
+      createMerchantAnalyticsRef("merchant-b", secret)
+    );
+    assert.throws(() => createMerchantAnalyticsRef(" ", secret), /merchantId is required/);
+    assert.throws(() => createMerchantAnalyticsRef("merchant-a", "short"), /at least 32/);
   });
 });
