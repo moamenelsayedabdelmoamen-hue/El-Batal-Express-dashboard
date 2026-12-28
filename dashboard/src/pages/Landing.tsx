@@ -15,6 +15,7 @@ import {
   Mail,
 } from 'lucide-react';
 import { PublicLayout } from '../components/public/PublicLayout';
+import { PageSEO } from '../components/public/PageSEO';
 import {
   PublicLang,
   SITE_CONFIG,
@@ -221,6 +222,13 @@ export const LandingPage: React.FC = () => {
   ];
 
   return (
+    <>
+    <PageSEO
+      title={isAr ? 'البطل إكسبريس | نظام إدارة التوصيل والطلبات والكباتن' : 'El Batal Express | Delivery & Fleet Management Platform'}
+      description={isAr ? 'البطل إكسبريس منظومة لإدارة طلبات التوصيل تربط التجار بكباتن التوصيل ولوحة تحكم مركزية لمتابعة الطلبات والأسطول والاشتراكات.' : 'El Batal Express is a delivery operations platform connecting merchants, delivery captains, and a central dashboard for order, fleet, and subscription management.'}
+      path="/home"
+      lang={lang}
+    />
     <PublicLayout lang={lang} onToggleLang={handleToggleLang}>
       {/* Hero Section */}
       <section className="batal-home-hero relative border-b border-zinc-800/80 overflow-hidden">
@@ -569,5 +577,6 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
     </PublicLayout>
+    </>
   );
 };
