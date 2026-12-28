@@ -1,31 +1,31 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './contexts/AuthContext';
 import { ToastProvider } from './contexts/ToastContext';
 import { NotificationProvider } from './contexts/NotificationContext';
 import { ProtectedRoute } from './routes/ProtectedRoute';
-import { DashboardLayout } from './layouts/DashboardLayout';
+const DashboardLayout = lazy(() => import('./layouts/DashboardLayout').then((m) => ({ default: m.DashboardLayout })));
 
-import { LoginPage } from './pages/Login';
-import { RegisterAdminPage } from './pages/RegisterAdmin';
-import { LandingPage } from './pages/Landing';
-import { PrivacyPolicyPage } from './pages/PrivacyPolicy';
-import { TermsOfServicePage } from './pages/TermsOfService';
-import { DashboardPage } from './pages/Dashboard';
-import { RestaurantsPage } from './pages/Restaurants';
-import { CaptainsPage } from './pages/Captains';
-import { OrdersPage } from './pages/Orders';
-import { SubscriptionsPage } from './pages/Subscriptions';
-import { SubscriptionRequestsPage } from './pages/SubscriptionRequests';
-import { PackagesPage } from './pages/Packages';
-import { PaymentsPage } from './pages/Payments';
-import { SettingsPage } from './pages/Settings';
-import { SendOrderPage } from './pages/SendOrder';
-import { AdminsPage } from './pages/Admins';
-import { GoogleSheetsPage } from './pages/GoogleSheets';
-import { LiveMapPage } from './pages/LiveMap';
-import { CaptainShiftsPage } from './pages/CaptainShifts';
-import { CaptainRegistrationsPage } from './pages/CaptainRegistrations';
+const LoginPage = lazy(() => import('./pages/Login').then((m) => ({ default: m.LoginPage })));
+const RegisterAdminPage = lazy(() => import('./pages/RegisterAdmin').then((m) => ({ default: m.RegisterAdminPage })));
+const LandingPage = lazy(() => import('./pages/Landing').then((m) => ({ default: m.LandingPage })));
+const PrivacyPolicyPage = lazy(() => import('./pages/PrivacyPolicy').then((m) => ({ default: m.PrivacyPolicyPage })));
+const TermsOfServicePage = lazy(() => import('./pages/TermsOfService').then((m) => ({ default: m.TermsOfServicePage })));
+const DashboardPage = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.DashboardPage })));
+const RestaurantsPage = lazy(() => import('./pages/Restaurants').then((m) => ({ default: m.RestaurantsPage })));
+const CaptainsPage = lazy(() => import('./pages/Captains').then((m) => ({ default: m.CaptainsPage })));
+const OrdersPage = lazy(() => import('./pages/Orders').then((m) => ({ default: m.OrdersPage })));
+const SubscriptionsPage = lazy(() => import('./pages/Subscriptions').then((m) => ({ default: m.SubscriptionsPage })));
+const SubscriptionRequestsPage = lazy(() => import('./pages/SubscriptionRequests').then((m) => ({ default: m.SubscriptionRequestsPage })));
+const PackagesPage = lazy(() => import('./pages/Packages').then((m) => ({ default: m.PackagesPage })));
+const PaymentsPage = lazy(() => import('./pages/Payments').then((m) => ({ default: m.PaymentsPage })));
+const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })));
+const SendOrderPage = lazy(() => import('./pages/SendOrder').then((m) => ({ default: m.SendOrderPage })));
+const AdminsPage = lazy(() => import('./pages/Admins').then((m) => ({ default: m.AdminsPage })));
+const GoogleSheetsPage = lazy(() => import('./pages/GoogleSheets').then((m) => ({ default: m.GoogleSheetsPage })));
+const LiveMapPage = lazy(() => import('./pages/LiveMap').then((m) => ({ default: m.LiveMapPage })));
+const CaptainShiftsPage = lazy(() => import('./pages/CaptainShifts').then((m) => ({ default: m.CaptainShiftsPage })));
+const CaptainRegistrationsPage = lazy(() => import('./pages/CaptainRegistrations').then((m) => ({ default: m.CaptainRegistrationsPage })));
 
 export default function App() {
   return (
@@ -33,7 +33,14 @@ export default function App() {
       <AuthProvider>
         <ToastProvider>
           <NotificationProvider>
-            <Routes>
+            <Suspense
+              fallback={
+                <div className="min-h-screen flex items-center justify-center bg-[#090b10] text-zinc-400">
+                  جاري تحميل الصفحة...
+                </div>
+              }
+            >
+              <Routes>
               {/* Public Brand & Verification Routes (No Authentication Required) */}
               <Route path="/" element={<Navigate to="/home" replace />} />
               <Route path="/home" element={<LandingPage />} />
@@ -71,7 +78,8 @@ export default function App() {
 
               {/* Fallback redirects to public landing page */}
               <Route path="*" element={<Navigate to="/home" replace />} />
-            </Routes>
+              </Routes>
+            </Suspense>
           </NotificationProvider>
         </ToastProvider>
       </AuthProvider>
