@@ -345,7 +345,7 @@ export function computeCaptainShiftStatus(
   if (todaySchedule && !todaySchedule.isDayOff && todaySchedule.shifts?.length) {
     for (const shift of todaySchedule.shifts) {
       const startMins = timeStringToMinutes(shift.startTime);
-      let endMins = timeStringToMinutes(shift.endTime);
+      const endMins = timeStringToMinutes(shift.endTime);
 
       if (endMins <= startMins) {
         // Overnight shift starting today
