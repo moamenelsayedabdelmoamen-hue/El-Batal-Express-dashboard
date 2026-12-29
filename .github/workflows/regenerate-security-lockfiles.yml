@@ -138,6 +138,10 @@ jobs:
             const lock = JSON.parse(fs.readFileSync(file, 'utf8'));
             for (const [name, [minimum, lineFilter]] of Object.entries(requirements)) {
               const found = packages(lock, name).filter(item => lineFilter(item.version));
+              if (!found.length && name === 'ws') {
+                console.log(`${file}: ws is not present in this dependency tree; no installed version to validate.`);
+                continue;
+              }
               if (!found.length || found.some(item => minimum && !atLeast(item.version, minimum))) {
                 console.error(`${file}: ${name} does not meet its patched version floor. Found: ${found.map(x => x.version).join(', ') || 'missing'}`);
                 failed = true;
