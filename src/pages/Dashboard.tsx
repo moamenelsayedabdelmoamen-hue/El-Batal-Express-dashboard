@@ -22,6 +22,7 @@ import { PaymentService, computePaymentRevenueMetrics } from '../services/paymen
 import { StatusBadge } from '../components/common/StatusBadge';
 import { EmptyState } from '../components/common/EmptyState';
 import { MetricsSummary } from '../components/dashboard/MetricsSummary';
+import { DailyOrdersAnalyticsPreview } from '../components/dashboard/DailyOrdersAnalyticsPreview';
 import { CaptainService } from '../services/captainService';
 import { ShiftService } from '../services/shiftService';
 import { computeCaptainShiftStatus } from '../utils/shiftUtils';
@@ -259,6 +260,8 @@ export const DashboardPage: React.FC = () => {
 
       {/* Metrics Summary Component: displays daily order volume, total active captains, and monthly revenue */}
       <MetricsSummary stats={displayStats} />
+
+      <DailyOrdersAnalyticsPreview />
 
       {/* Quick actions & Navigation row */}
       <div className="bg-[#11141c] border border-zinc-800/90 rounded-3xl p-6 shadow-xl">
