@@ -70,7 +70,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Demo sessions are permitted only in an unconfigured preview. Never let a persisted
     // demo flag override the real Firebase Authentication session used by production rules.
     const savedDemo = localStorage.getItem('elbatal_demo_admin_session');
-    if (savedDemo === 'true' && !isFirebaseConfigured) {
+    if (savedDemo === 'true' && !isFirebaseConfigured && import.meta.env.DEV) {
       const demoEmail = 'admin@elbatalexpress.com';
       const isMaster = isMasterAdminEmail(demoEmail);
       setUser({
@@ -92,7 +92,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     // Demo mode is strictly limited to builds without Firebase configuration.
-    if (!isFirebaseConfigured) {
+    if (!isFirebaseConfigured && import.meta.env.DEV) {
       const explicitLogout = sessionStorage.getItem('elbatal_explicit_logout') === 'true';
       if (!explicitLogout) {
         const demoEmail = 'admin@elbatalexpress.com';
@@ -225,8 +225,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const login = async (email: string, pass: string, turnstileToken?: string) => {
-    if (!isFirebaseConfigured) {
-      // Preview-only demo login. This branch must never run against a configured production project.
+    if (!isFirebaseConfigured && import.meta.env.DEV) {
+      // Local development-only demo login. This branch must never run against a configured production project.
       localStorage.setItem('elbatal_demo_admin_session', 'true');
       sessionStorage.removeItem('elbatal_explicit_logout');
       const cleanEmail = email.trim() || 'admin@elbatalexpress.com';
@@ -390,8 +390,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const loginAsDemoAdmin = () => {
-    if (isFirebaseConfigured) {
-      console.warn('الدخول التجريبي غير متاح على الموقع المنشور. استخدم حساب المشرف الموثق في Firebase Authentication.');
+    if (isFirebaseConfigured || !import.meta.env.DEV) {
+      console.warn('الدخول التجريبي متاح في بيئة التطوير المحلية فقط. استخدم حساب المشرف الموثق في Firebase Authentication.');
       return;
     }
     sessionStorage.removeItem('elbatal_explicit_logout');
