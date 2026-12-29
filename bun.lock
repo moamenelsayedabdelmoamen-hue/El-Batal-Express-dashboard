@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "react-example",
+      "name": "el-batal-express-dashboard",
       "dependencies": {
         "@dataconnect/generated": "file:dashboard/src/dataconnect-generated",
         "@google/genai": "^2.4.0",

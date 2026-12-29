@@ -2,20 +2,19 @@
 
 ## Supported Versions
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+El-Batal Express Admin Dashboard is currently under active development. Security fixes are applied to the current `main` branch. There are no separately maintained stable release branches at this time.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+| Version / branch | Supported |
+| --- | --- |
+| Current `main` branch | Yes |
+| Older snapshots and archived backups | No |
 
 ## Reporting a Vulnerability
 
-Use this section to tell people how to report a vulnerability.
+Please do not disclose suspected vulnerabilities in public issues.
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+Report security concerns privately through GitHub's private vulnerability reporting feature for this repository, when available, or contact the repository maintainers directly through a private channel.
+
+Include the affected component, steps to reproduce, and potential impact. Do not include real customer data, credentials, access tokens, or production secrets in the report.
+
+The maintainers will acknowledge reports as soon as reasonably possible, investigate the issue, and coordinate a fix and disclosure with the reporter.
