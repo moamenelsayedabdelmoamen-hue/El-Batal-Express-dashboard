@@ -3,12 +3,12 @@ name: Regenerate security dependency lockfiles
 on:
   push:
     branches:
-      - "main"
-      - "chore/remove-unused-genai-sync-lockfiles"
+      - "fix/lockfile-regeneration-npm11"
     paths:
       - "package.json"
       - "dashboard/package.json"
       - "functions/package.json"
+      - "functions/test/**"
       - ".github/workflows/regenerate-security-lockfiles.yml"
 
 permissions:
@@ -18,13 +18,16 @@ jobs:
   refresh-and-verify:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out security branch
+      - name: Check out maintenance branch
         uses: actions/checkout@v4
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Upgrade npm to a supported current release
+        run: npm install --global npm@11
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
@@ -34,8 +37,15 @@ jobs:
       - name: Regenerate Bun lockfile
         run: bun install --lockfile-only
 
+      - name: Verify local Data Connect package
+        run: |
+          test -f dashboard/src/dataconnect-generated/package.json
+          node -e "const p=require('./dashboard/src/dataconnect-generated/package.json'); if (p.name !== '@dataconnect/generated') process.exit(1); console.log('Local Data Connect package found:', p.name, p.version)"
+
       - name: Regenerate root lockfile
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+        run: |
+          rm -f package-lock.json
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 
       - name: Regenerate dashboard lockfile
         working-directory: dashboard
@@ -128,6 +138,10 @@ jobs:
             const lock = JSON.parse(fs.readFileSync(file, 'utf8'));
             for (const [name, [minimum, lineFilter]] of Object.entries(requirements)) {
               const found = packages(lock, name).filter(item => lineFilter(item.version));
+              if (!found.length && name === 'ws') {
+                console.log(`${file}: ws is not present in this dependency tree; no installed version to validate.`);
+                continue;
+              }
               if (!found.length || found.some(item => minimum && !atLeast(item.version, minimum))) {
                 console.error(`${file}: ${name} does not meet its patched version floor. Found: ${found.map(x => x.version).join(', ') || 'missing'}`);
                 failed = true;
@@ -135,6 +149,19 @@ jobs:
                 console.log(`OK ${file}: ${name} => ${found.map(x => x.version).join(', ')}`);
               }
             }
+          }
+
+          for (const file of ['package-lock.json', 'dashboard/package-lock.json', 'functions/package-lock.json']) {
+            const raw = fs.readFileSync(file, 'utf8');
+            if (raw.includes('@google/genai')) {
+              console.error(`${file}: unused @google/genai dependency remains in lockfile`);
+              failed = true;
+            }
+          }
+
+          if (fs.readFileSync('bun.lock', 'utf8').includes('@google/genai')) {
+            console.error('bun.lock: unused @google/genai dependency remains in lockfile');
+            failed = true;
           }
 
           for (const file of ['package-lock.json', 'dashboard/package-lock.json']) {
