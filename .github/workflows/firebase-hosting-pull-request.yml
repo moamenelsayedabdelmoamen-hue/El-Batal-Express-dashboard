@@ -6,7 +6,7 @@ on:
       - main
 
 concurrency:
-  group: firebase-hosting-pr-${{ github.event.pull_request.number }}
+  group: firebase-hosting-shared-preview
   cancel-in-progress: true
 
 permissions:
@@ -57,5 +57,5 @@ jobs:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_EL_BATAL_EXPRESS_956AE }}
           projectId: el-batal-express-956ae
-          channelId: pr${{ github.event.pull_request.number }}
+          channelId: pr101-feat-live-map-clicka
           expires: 7d
