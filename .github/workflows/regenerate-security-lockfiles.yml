@@ -36,8 +36,15 @@ jobs:
       - name: Regenerate Bun lockfile
         run: bun install --lockfile-only
 
+      - name: Verify local Data Connect package
+        run: |
+          test -f dashboard/src/dataconnect-generated/package.json
+          node -e "const p=require('./dashboard/src/dataconnect-generated/package.json'); if (p.name !== '@dataconnect/generated') process.exit(1); console.log('Local Data Connect package found:', p.name, p.version)"
+
       - name: Regenerate root lockfile
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+        run: |
+          rm -f package-lock.json
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 
       - name: Regenerate dashboard lockfile
         working-directory: dashboard
