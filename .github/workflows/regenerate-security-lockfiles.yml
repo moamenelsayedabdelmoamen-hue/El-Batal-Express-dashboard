@@ -3,7 +3,8 @@ name: Regenerate security dependency lockfiles
 on:
   push:
     branches:
-      - "security/dependabot-fixes"
+      - "main"
+      - "chore/remove-unused-genai-sync-lockfiles"
     paths:
       - "package.json"
       - "dashboard/package.json"
@@ -24,6 +25,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Regenerate Bun lockfile
+        run: bun install --lockfile-only
 
       - name: Regenerate root lockfile
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
@@ -147,7 +156,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json dashboard/package-lock.json functions/package-lock.json
+          git add bun.lock package-lock.json dashboard/package-lock.json functions/package-lock.json
           if git diff --cached --quiet; then
             echo "Lockfiles are already current."
           else
