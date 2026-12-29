@@ -11,7 +11,6 @@ on:
       - "dashboard/vite.config.ts"
       - "dashboard/tsconfig.json"
       - "dashboard/eslint.config.js"
-      - "dashboard/eslint.config.js"
       - "firebase-applet-config.json"
       - ".github/workflows/dashboard-build.yml"
   push:

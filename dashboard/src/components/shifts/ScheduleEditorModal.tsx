@@ -48,19 +48,19 @@ export const ScheduleEditorModal: React.FC<ScheduleEditorModalProps> = ({
 }) => {
   const { success, error: toastError } = useToast();
 
-  if (!isOpen || !captain) return null;
-
-  // Initialize schedule form state
+  // Hooks must run unconditionally, even while the modal is closed.
   const [scheduleState, setScheduleState] = useState<CaptainSchedule>(() => {
     if (initialSchedule) {
       return JSON.parse(JSON.stringify(initialSchedule));
     }
-    return createDefaultWeeklySchedule(captain.id, captain.name, captain.phone);
+    return createDefaultWeeklySchedule(captain?.id ?? '', captain?.name ?? '', captain?.phone);
   });
 
   const [activeDayTab, setActiveDayTab] = useState<DayOfWeek>('saturday');
   const [saving, setSaving] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
+
+  if (!isOpen || !captain) return null;
 
   const calculateTotalWeeklyHours = (weekly: Record<DayOfWeek, DaySchedule>): number => {
     return (Object.values(weekly) as DaySchedule[]).reduce(
