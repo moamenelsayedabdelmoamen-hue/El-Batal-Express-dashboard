@@ -18,13 +18,14 @@ export interface DailyOrderAggregate {
 
 type OrderRecord = Record<string, unknown>;
 
-const COMPLETED_STATUSES = new Set(["delivered", "completed", "done"]);
+const COMPLETED_STATUSES = new Set([
+  "delivered", "completed", "complete", "done",
+  "تم_التسليم", "تم_التوصيل", "مكتمل", "مكتملة",
+]);
 const CANCELLED_STATUSES = new Set([
-  "cancelled",
-  "canceled",
-  "rejected",
-  "merchant_cancelled",
-  "admin_cancelled",
+  "cancelled", "canceled", "rejected", "declined", "expired", "failed",
+  "merchant_cancelled", "admin_cancelled",
+  "ملغي", "ملغى", "مرفوض", "تم_الإلغاء", "تم_الالغاء",
 ]);
 function readString(record: OrderRecord, ...keys: string[]): string {
   for (const key of keys) {
@@ -85,7 +86,7 @@ export function cairoDateKey(timestampMs: number): string {
 }
 
 function normalizedStatus(order: OrderRecord): string {
-  return readString(order, "status", "orderStatus", "order_status")
+  return readString(order, "status", "order_status", "orderStatus", "state")
     .toLowerCase()
     .replace(/[\s-]+/g, "_");
 }
@@ -104,7 +105,14 @@ export function aggregateDailyOrders(
 
   for (const document of orders) {
     const order = document.data;
-    const merchantId = readString(order, "merchantId", "restaurantId", "storeId");
+    const merchantId = readString(
+      order,
+      "merchantId",
+      "restaurantId",
+      "storeId",
+      "vendorId",
+      "ownerId"
+    );
     const createdAt = readOrderTimestamp(
       order.createdAt ?? order.created_at ?? order.orderCreatedAt ?? order.timestamp
     );

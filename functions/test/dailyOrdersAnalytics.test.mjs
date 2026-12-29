@@ -78,6 +78,51 @@ describe("Daily orders analytics aggregation", () => {
     ]);
   });
 
+  it("supports platform merchant ID aliases and terminal status aliases", () => {
+    const createdAt = "2026-12-28T10:00:00.000Z";
+    const rows = aggregateDailyOrders([
+      {id: "a", data: {
+        vendorId: "merchant-alias", state: "delivered",
+        createdAt, deliveredAt: "2026-12-28T10:20:00.000Z",
+      }},
+      {id: "b", data: {
+        ownerId: "merchant-alias", order_status: "تم التوصيل", createdAt,
+      }},
+      {id: "c", data: {
+        restaurantId: "merchant-alias", orderStatus: "cancelled", createdAt,
+      }},
+      {id: "d", data: {
+        storeId: "merchant-alias", status: "expired", createdAt,
+      }},
+      {id: "e", data: {
+        merchantId: "merchant-alias", status: "declined", createdAt,
+      }},
+      {id: "f", data: {
+        merchantId: "merchant-alias", status: "failed", createdAt,
+      }},
+      {id: "g", data: {
+        merchantId: "merchant-alias", status: "تم الإلغاء", createdAt,
+      }},
+      {id: "h", data: {
+        merchantId: "merchant-alias", status: "future_status", createdAt,
+      }},
+    ], "0123456789abcdef0123456789abcdef");
+
+    assert.equal(rows.length, 1);
+    assert.deepEqual(rows[0], {
+      merchant_ref: createMerchantAnalyticsRef(
+        "merchant-alias",
+        "0123456789abcdef0123456789abcdef"
+      ),
+      order_date: "2026-12-28",
+      total_orders: 8,
+      completed_orders: 2,
+      cancelled_orders: 5,
+      pending_orders: 1,
+      average_delivery_minutes: 20,
+    });
+  });
+
   it("does not calculate a negative delivery duration", () => {
     const [row] = aggregateDailyOrders([{
       id: "bad-duration",
