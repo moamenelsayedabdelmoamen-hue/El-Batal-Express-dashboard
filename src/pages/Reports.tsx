@@ -1,4 +1,5 @@
 import React from 'react';
+import { DailyOrdersAnalyticsPreview } from '../components/dashboard/DailyOrdersAnalyticsPreview';
 import { Link, useLocation } from 'react-router-dom';
 import {
   Activity, ArrowRight, ArrowUpLeft, Bike, CalendarDays, Clock3,
@@ -77,6 +78,8 @@ export const ReportsPage: React.FC = () => {
         <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {detail.metrics.map((metric) => <MetricPlaceholder key={metric} label={metric} />)}
         </section>
+
+        {pathname === '/reports/orders' && <DailyOrdersAnalyticsPreview />}
 
         <section className="rounded-2xl border border-zinc-800 bg-[#11141c] p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
