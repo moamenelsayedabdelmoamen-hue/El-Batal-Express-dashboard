@@ -5,7 +5,7 @@ import type {
   Query,
   QueryDocumentSnapshot,
 } from "firebase-admin/firestore";
-import {cairoDateKey} from "./dailyOrdersAnalytics.js";
+import {aggregateDailyOrders, cairoDateKey} from "./dailyOrdersAnalytics.js";
 
 const CAIRO_TIME_ZONE = "Africa/Cairo";
 const PAGE_SIZE = 400;
@@ -17,6 +17,54 @@ export interface DailyOrdersReadResult {
   orders: Array<{id: string; data: Record<string, unknown>}>;
   uniqueOrderCount: number;
   firestoreDocumentsRead: number;
+}
+
+export interface DailyOrdersDryRunSummary {
+  mode: "dry_run";
+  date: string;
+  timezone: "Africa/Cairo";
+  firestoreDocumentsRead: number;
+  uniqueOrdersRead: number;
+  merchantDayRows: number;
+  ordersIncluded: number;
+  ordersSkipped: number;
+  supabaseWrites: 0;
+}
+
+/**
+ * Creates a privacy-safe preview. Merchant identifiers and aggregate rows
+ * remain server-side; only operational totals are returned to the caller.
+ */
+export function createDailyOrdersDryRunSummary(
+  dateKey: string,
+  readResult: DailyOrdersReadResult,
+  hmacSecret: string
+): DailyOrdersDryRunSummary {
+  if (readResult.uniqueOrderCount !== readResult.orders.length) {
+    throw new Error("Daily analytics reader returned an inconsistent order count");
+  }
+
+  const aggregates = aggregateDailyOrders(readResult.orders, hmacSecret);
+  const ordersIncluded = aggregates.reduce(
+    (total, row) => total + row.total_orders,
+    0
+  );
+
+  if (ordersIncluded > readResult.uniqueOrderCount) {
+    throw new Error("Daily analytics aggregate exceeds the number of source orders");
+  }
+
+  return {
+    mode: "dry_run",
+    date: dateKey,
+    timezone: "Africa/Cairo",
+    firestoreDocumentsRead: readResult.firestoreDocumentsRead,
+    uniqueOrdersRead: readResult.uniqueOrderCount,
+    merchantDayRows: aggregates.length,
+    ordersIncluded,
+    ordersSkipped: readResult.uniqueOrderCount - ordersIncluded,
+    supabaseWrites: 0,
+  };
 }
 
 /** Validates and shifts a YYYY-MM-DD calendar key without using local machine time. */
@@ -126,9 +174,8 @@ export function getPreviousCairoDateKey(nowMs = Date.now()): string {
 }
 
 /**
- * Reads only orders whose canonical server timestamps fall within the requested
- * Cairo day. Both active timestamp fields are queried; duplicate document IDs
- * are removed before aggregation.
+ * Reads orders whose canonical server-createdAt timestamps fall within the
+ * requested Cairo day. Results are paginated and bounded before aggregation.
  *
  * The limits are intentional: an unusually large day fails closed rather than
  * silently writing a partial daily report.
@@ -150,7 +197,8 @@ export async function readOrdersForCairoDate(
   for (const field of ORDER_TIMESTAMP_FIELDS) {
     let cursor: QueryDocumentSnapshot<DocumentData> | undefined;
 
-    while (true) {
+    let shouldContinue = true;
+    while (shouldContinue) {
       let query: Query<DocumentData> = db.collection("orders")
         .where(field, ">=", start)
         .where(field, "<", end)
@@ -160,7 +208,10 @@ export async function readOrdersForCairoDate(
       if (cursor) query = query.startAfter(cursor);
 
       const page = await query.get();
-      if (page.empty) break;
+      if (page.empty) {
+        shouldContinue = false;
+        continue;
+      }
 
       firestoreDocumentsRead += page.size;
       if (firestoreDocumentsRead > MAX_FIRESTORE_DOCUMENT_READS) {
@@ -179,7 +230,7 @@ export async function readOrdersForCairoDate(
       }
 
       cursor = page.docs[page.docs.length - 1];
-      if (page.size < PAGE_SIZE) break;
+      shouldContinue = page.size === PAGE_SIZE;
     }
   }
 

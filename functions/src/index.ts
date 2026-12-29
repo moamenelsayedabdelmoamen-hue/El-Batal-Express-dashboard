@@ -24,6 +24,12 @@ import {CaptainApprovalServerService} from "./captainApprovalService.js";
 import {ManualSubscriptionsServerService} from "./manualSubscriptionsService.js";
 import {OrderServerService} from "./ordersService.js";
 import {getCairoTimeContext, getCaptainShiftKeyAtTime, isCaptainInActiveShift} from "./shifts.js";
+import {
+  createDailyOrdersDryRunSummary,
+  getCairoDateBounds,
+  getPreviousCairoDateKey,
+  readOrdersForCairoDate,
+} from "./dailyOrdersSync.js";
 import {generateBatalAiAnswer} from "./aiAssistant.js";
 import {getBatalAiOperationalContext} from "./aiOperationalContext.js";
 import {DomainHttpsError, ReassignTaskPayload} from "./types.js";
@@ -49,6 +55,7 @@ initializeApp();
 setGlobalOptions({region: "us-central1", maxInstances: 10});
 
 const cloudflareTurnstileSecret = defineSecret("CLOUDFLARE_TURNSTILE_SECRET");
+const analyticsHmacSecret = defineSecret("ANALYTICS_HMAC_SECRET");
 
 /** Server-side Cloudflare challenge verification before admin email/password sign-in. */
 export const verifyAdminLoginTurnstile = onCall(
@@ -608,6 +615,88 @@ async function requireAdminUid(
     throw mapError(err);
   }
 }
+
+
+/**
+ * Admin-only, read-only preview of daily order analytics.
+ * Reads bounded Firestore pages and returns totals only.
+ * It does not contact Supabase, write data, or schedule future work.
+ */
+export const previewDailyOrdersAnalytics = onCall(
+  {
+    region: "us-central1",
+    timeoutSeconds: 120,
+    memory: "512MiB",
+    maxInstances: 1,
+    serviceAccount: "cf-analytics-sync@el-batal-express-956ae.iam.gserviceaccount.com",
+    secrets: [analyticsHmacSecret],
+  },
+  async (request) => {
+    await requireAdminUid(
+      request.auth?.uid,
+      (request.auth?.token ?? {}) as Record<string, unknown>
+    );
+
+    const payload = (request.data ?? {}) as Record<string, unknown>;
+    if (
+      payload.date !== undefined &&
+      (typeof payload.date !== "string" || !payload.date.trim())
+    ) {
+      throw new HttpsError("invalid-argument", "التاريخ يجب أن يكون بصيغة YYYY-MM-DD.");
+    }
+
+    const dateKey = typeof payload.date === "string"
+      ? payload.date.trim()
+      : getPreviousCairoDateKey();
+
+    try {
+      getCairoDateBounds(dateKey);
+    } catch {
+      throw new HttpsError("invalid-argument", "تاريخ المعاينة غير صالح.");
+    }
+
+    try {
+      const hmacSecret = analyticsHmacSecret.value();
+      if (hmacSecret.length < 32) {
+        throw new HttpsError(
+          "failed-precondition",
+          "سر تحليلات التجار غير مهيأ بشكل صحيح."
+        );
+      }
+
+      const readResult = await readOrdersForCairoDate(getFirestore(), dateKey);
+      const summary = createDailyOrdersDryRunSummary(
+        dateKey,
+        readResult,
+        hmacSecret
+      );
+
+      logger.info("Daily orders analytics dry-run completed", {
+        dateKey,
+        firestoreDocumentsRead: summary.firestoreDocumentsRead,
+        uniqueOrdersRead: summary.uniqueOrdersRead,
+        merchantDayRows: summary.merchantDayRows,
+        ordersIncluded: summary.ordersIncluded,
+        ordersSkipped: summary.ordersSkipped,
+        supabaseWrites: 0,
+      });
+
+      return summary;
+    } catch (error) {
+      if (error instanceof HttpsError) throw error;
+
+      logger.error("Daily orders analytics dry-run failed", {
+        dateKey,
+        error: error instanceof Error ? error.message : "unknown",
+      });
+
+      throw new HttpsError(
+        "internal",
+        "تعذر تنفيذ معاينة تحليلات الطلبات حالياً."
+      );
+    }
+  }
+);
 
 const alibabaQwenApiKey = defineSecret("ALIBABA_QWEN_API_KEY");
 

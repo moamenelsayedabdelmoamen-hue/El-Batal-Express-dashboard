@@ -46,10 +46,10 @@ export async function upsertDailyOrderAggregates(
     const response = await fetchImpl(endpoint, {
       method: "POST",
       headers: {
-        apikey: config.serviceRoleKey,
-        Authorization: `Bearer ${config.serviceRoleKey}`,
+        "apikey": config.serviceRoleKey,
+        "Authorization": `Bearer ${config.serviceRoleKey}`,
         "Content-Type": "application/json",
-        Prefer: "resolution=merge-duplicates,return=minimal",
+        "Prefer": "resolution=merge-duplicates,return=minimal",
       },
       body: JSON.stringify(batch),
     });
