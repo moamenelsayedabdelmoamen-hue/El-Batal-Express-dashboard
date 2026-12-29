@@ -8,6 +8,7 @@ on:
       - "package.json"
       - "dashboard/package.json"
       - "functions/package.json"
+      - "functions/test/**"
       - ".github/workflows/regenerate-security-lockfiles.yml"
 
 permissions:
