@@ -3,8 +3,7 @@ name: Regenerate security dependency lockfiles
 on:
   push:
     branches:
-      - "main"
-      - "chore/remove-unused-genai-sync-lockfiles"
+      - "fix/lockfile-regeneration-npm11"
     paths:
       - "package.json"
       - "dashboard/package.json"
@@ -25,6 +24,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Upgrade npm to a supported current release
+        run: npm install --global npm@11
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
@@ -135,6 +137,19 @@ jobs:
                 console.log(`OK ${file}: ${name} => ${found.map(x => x.version).join(', ')}`);
               }
             }
+          }
+
+          for (const file of ['package-lock.json', 'dashboard/package-lock.json', 'functions/package-lock.json']) {
+            const raw = fs.readFileSync(file, 'utf8');
+            if (raw.includes('@google/genai')) {
+              console.error(`${file}: unused @google/genai dependency remains in lockfile`);
+              failed = true;
+            }
+          }
+
+          if (fs.readFileSync('bun.lock', 'utf8').includes('@google/genai')) {
+            console.error('bun.lock: unused @google/genai dependency remains in lockfile');
+            failed = true;
           }
 
           for (const file of ['package-lock.json', 'dashboard/package-lock.json']) {
