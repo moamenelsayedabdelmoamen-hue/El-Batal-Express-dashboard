@@ -10,15 +10,15 @@ const repoRoot = path.resolve(__dirname, "../..");
 const firestoreRules = fs.readFileSync(path.join(repoRoot, "firestore.rules"), "utf8");
 const storageRules = fs.readFileSync(path.join(repoRoot, "storage.rules"), "utf8");
 const manualSubServiceSrc = fs.readFileSync(
-  path.join(repoRoot, "src/services/manualSubscriptionService.ts"),
+  path.join(repoRoot, "dashboard/src/services/manualSubscriptionService.ts"),
   "utf8"
 );
 const settingsPageSrc = fs.readFileSync(
-  path.join(repoRoot, "src/pages/Settings.tsx"),
+  path.join(repoRoot, "dashboard/src/pages/Settings.tsx"),
   "utf8"
 );
 const paymentServiceSrc = fs.readFileSync(
-  path.join(repoRoot, "src/services/paymentService.ts"),
+  path.join(repoRoot, "dashboard/src/services/paymentService.ts"),
   "utf8"
 );
 const functionsIndexSrc = fs.readFileSync(
@@ -26,7 +26,7 @@ const functionsIndexSrc = fs.readFileSync(
   "utf8"
 );
 const captainApprovalServiceSrc = fs.readFileSync(
-  path.join(repoRoot, "src/services/captainApprovalService.ts"),
+  path.join(repoRoot, "dashboard/src/services/captainApprovalService.ts"),
   "utf8"
 );
 
@@ -198,7 +198,7 @@ describe("Static Security & Architecture Invariants (Rules + Server-Only + Paymo
 
   it("8. Zero Paymob references remain anywhere in src/ or functions/src/", () => {
     const allFiles = [
-      ...collectSourceFiles(path.join(repoRoot, "src")),
+      ...collectSourceFiles(path.join(repoRoot, "dashboard/src")),
       ...collectSourceFiles(path.join(repoRoot, "functions/src")),
     ];
     const offending = [];
@@ -331,15 +331,15 @@ describe("Static Security & Architecture Invariants (Rules + Server-Only + Paymo
 
   it("13. Phase 4 Dashboard removes legacy OFFICIAL_PACKAGES / SUBSCRIPTION_PLANS and blocks direct restaurantService subscriptionStatus writes", () => {
     const subServiceSrc = fs.readFileSync(
-      path.join(repoRoot, "src/services/subscriptionService.ts"),
+      path.join(repoRoot, "dashboard/src/services/subscriptionService.ts"),
       "utf8"
     );
     const collectionsSrc = fs.readFileSync(
-      path.join(repoRoot, "src/services/collections.ts"),
+      path.join(repoRoot, "dashboard/src/services/collections.ts"),
       "utf8"
     );
     const restaurantServiceSrc = fs.readFileSync(
-      path.join(repoRoot, "src/services/restaurantService.ts"),
+      path.join(repoRoot, "dashboard/src/services/restaurantService.ts"),
       "utf8"
     );
 
