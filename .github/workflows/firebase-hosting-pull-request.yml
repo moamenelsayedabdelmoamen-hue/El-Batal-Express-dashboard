@@ -31,9 +31,13 @@ jobs:
         working-directory: dashboard
         run: npm install
 
-      - name: Type-check dashboard
+      - name: Lint dashboard
         working-directory: dashboard
         run: npm run lint
+
+      - name: Type-check dashboard
+        working-directory: dashboard
+        run: npm run typecheck
 
       - name: Build dashboard
         working-directory: dashboard
