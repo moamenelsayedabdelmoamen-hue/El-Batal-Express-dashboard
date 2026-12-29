@@ -16,6 +16,13 @@ export class AppErrorBoundary extends React.Component<
   AppErrorBoundaryProps,
   AppErrorBoundaryState
 > {
+  declare readonly props: Readonly<AppErrorBoundaryProps>;
+
+  constructor(props: AppErrorBoundaryProps) {
+    super(props);
+    this.props = props;
+  }
+
   state: AppErrorBoundaryState = {hasError: false};
 
   static getDerivedStateFromError(): AppErrorBoundaryState {
