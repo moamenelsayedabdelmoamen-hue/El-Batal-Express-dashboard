@@ -3,13 +3,15 @@ import { DailyOrdersAnalyticsPreview } from '../components/dashboard/DailyOrders
 import { Link, useLocation } from 'react-router-dom';
 import {
   Activity, ArrowRight, ArrowUpLeft, Bike, CalendarDays, Clock3,
-  Download, Filter, Package, RefreshCw, ShieldAlert, Store,
+  CreditCard, Download, Filter, Package, Receipt, RefreshCw, ShieldAlert, Store,
 } from 'lucide-react';
 
 const reportSections = [
   { title: 'تقارير التجار', description: 'متابعة الطلبات ومعدلات القبول والإلغاء ومتوسط وقت التجهيز لكل تاجر.', path: '/reports/merchants', icon: Store, tone: 'amber' },
   { title: 'تقارير الكباتن', description: 'قياس الطلبات المسندة والمكتملة ومتوسط زمن التوصيل وأداء كل كابتن.', path: '/reports/captains', icon: Bike, tone: 'blue' },
   { title: 'تقارير الطلبات', description: 'تحليل حجم الطلبات وحالاتها واتجاهات النشاط حسب اليوم والفترة.', path: '/reports/orders', icon: Package, tone: 'violet' },
+  { title: 'التقارير المالية', description: 'متابعة المدفوعات والإيرادات وحركة المحافظ والتحصيل.', path: '/reports/finance', icon: Receipt, tone: 'emerald' },
+  { title: 'تقارير الاشتراكات', description: 'متابعة الاشتراكات والباقات والتجديدات وطلبات الدفع.', path: '/reports/subscriptions', icon: CreditCard, tone: 'amber' },
   { title: 'أداء المنظومة', description: 'مؤشرات الاستقرار والأخطاء وأزمنة استجابة خدمات التشغيل.', path: '/reports/system', icon: Activity, tone: 'emerald' },
 ];
 
@@ -38,6 +40,18 @@ const reportDetails: Record<string, { title: string; intro: string; metrics: str
     intro: 'متابعة أحجام الطلبات وتوزيع الحالات والاتجاهات اليومية حسب توقيت القاهرة.',
     metrics: ['إجمالي الطلبات', 'المكتملة', 'الملغاة', 'المعلقة'],
     source: 'daily_orders + delivery_analytics',
+  },
+  '/reports/finance': {
+    title: 'التقارير المالية',
+    intro: 'متابعة الإيرادات والمدفوعات والمحافظ وحركة التحصيل خلال الفترة المحددة.',
+    metrics: ['إجمالي المدفوعات', 'الإيرادات المحصلة', 'حركة المحافظ', 'المبالغ المعلقة'],
+    source: 'payments + captain_wallets',
+  },
+  '/reports/subscriptions': {
+    title: 'تقارير الاشتراكات',
+    intro: 'تحليل الباقات والاشتراكات النشطة والمنتهية وطلبات الدفع والتجديد.',
+    metrics: ['الاشتراكات النشطة', 'الاشتراكات المنتهية', 'طلبات الدفع', 'قيمة الاشتراكات'],
+    source: 'subscriptions + subscription_requests',
   },
   '/reports/system': {
     title: 'أداء المنظومة',
