@@ -106,6 +106,9 @@ describe("Daily orders analytics aggregation", () => {
       {id: "h", data: {
         merchantId: "merchant-alias", status: "future_status", createdAt,
       }},
+      {id: "i", data: {
+        userId: "merchant-alias", status: "future_status", createdAt,
+      }},
     ], "0123456789abcdef0123456789abcdef");
 
     assert.equal(rows.length, 1);
@@ -115,10 +118,10 @@ describe("Daily orders analytics aggregation", () => {
         "0123456789abcdef0123456789abcdef"
       ),
       order_date: "2026-12-28",
-      total_orders: 8,
+      total_orders: 9,
       completed_orders: 2,
       cancelled_orders: 5,
-      pending_orders: 1,
+      pending_orders: 2,
       average_delivery_minutes: 20,
     });
   });

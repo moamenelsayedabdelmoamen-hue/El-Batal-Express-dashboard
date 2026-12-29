@@ -111,7 +111,8 @@ export function aggregateDailyOrders(
       "restaurantId",
       "storeId",
       "vendorId",
-      "ownerId"
+      "ownerId",
+      "userId"
     );
     const createdAt = readOrderTimestamp(
       order.createdAt ?? order.created_at ?? order.orderCreatedAt ?? order.timestamp

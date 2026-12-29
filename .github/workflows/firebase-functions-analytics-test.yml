@@ -32,4 +32,4 @@ jobs:
       - name: Build Functions TypeScript
         run: npm run build
       - name: Run Functions tests
-        run: node --test test/dailyOrdersAnalytics.test.mjs test/dailyOrdersSupabase.test.mjs
+        run: node --test test/dailyOrdersAnalytics.test.mjs test/dailyOrdersSupabase.test.mjs test/dailyOrdersSync.test.mjs
