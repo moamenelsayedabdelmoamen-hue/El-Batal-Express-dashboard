@@ -3,6 +3,7 @@ name: Regenerate security dependency lockfiles
 on:
   push:
     branches:
+      - "main"
       - "chore/remove-unused-genai-sync-lockfiles"
     paths:
       - "package.json"
