@@ -10,6 +10,8 @@ on:
       - "dashboard/bun.lock"
       - "dashboard/vite.config.ts"
       - "dashboard/tsconfig.json"
+      - "dashboard/eslint.config.js"
+      - "dashboard/eslint.config.js"
       - "firebase-applet-config.json"
       - ".github/workflows/dashboard-build.yml"
   push:
@@ -36,7 +38,9 @@ jobs:
         with:
           node-version: 24.12.0
       - run: npm install
-      - name: Type-check dashboard
+      - name: Lint dashboard
         run: npm run lint
+      - name: Type-check dashboard
+        run: npm run typecheck
       - name: Build dashboard
         run: npm run build
