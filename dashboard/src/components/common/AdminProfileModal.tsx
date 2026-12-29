@@ -7,8 +7,6 @@ import {
   Eye,
   EyeOff,
   ShieldCheck,
-  CheckCircle2,
-  AlertCircle,
   KeyRound,
   Camera,
   Trash2,

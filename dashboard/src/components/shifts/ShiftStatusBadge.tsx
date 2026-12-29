@@ -18,49 +18,42 @@ export const ShiftStatusBadge: React.FC<ShiftStatusBadgeProps> = ({
   customLabel,
 }) => {
   let badgeStyle = '';
-  let dotStyle = '';
   let Icon = CheckCircle2;
   let defaultLabel = '';
 
   switch (status) {
     case 'active':
       badgeStyle = 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
-      dotStyle = 'bg-emerald-400';
       Icon = CheckCircle2;
       defaultLabel = 'يعمل ومستعد لاستقبال الطلبات';
       break;
 
     case 'starting_soon':
       badgeStyle = 'bg-amber-500/15 text-amber-400 border-amber-500/30';
-      dotStyle = 'bg-amber-400';
       Icon = Clock;
       defaultLabel = 'يبدأ العمل قريباً';
       break;
 
     case 'ready':
       badgeStyle = 'bg-yellow-500/15 text-yellow-300 border-yellow-500/30';
-      dotStyle = 'bg-yellow-400';
       Icon = Clock;
       defaultLabel = 'جاهز - ينتظر بداية الشفت';
       break;
 
     case 'awaiting_ready':
       badgeStyle = 'bg-zinc-800 text-zinc-300 border-zinc-600';
-      dotStyle = 'bg-zinc-400';
       Icon = AlertOctagon;
       defaultLabel = 'لم يؤكد الجاهزية';
       break;
 
     case 'off_shift':
       badgeStyle = 'bg-rose-500/15 text-rose-400 border-rose-500/30';
-      dotStyle = 'bg-rose-400';
       Icon = AlertOctagon;
       defaultLabel = 'خارج ساعات العمل';
       break;
 
     case 'paused':
       badgeStyle = 'bg-zinc-800 text-zinc-400 border-zinc-700';
-      dotStyle = 'bg-zinc-400';
       Icon = PauseCircle;
       defaultLabel = 'الجدول متوقف مؤقتاً';
       break;
@@ -68,7 +61,6 @@ export const ShiftStatusBadge: React.FC<ShiftStatusBadgeProps> = ({
     case 'unscheduled':
     default:
       badgeStyle = 'bg-zinc-800 text-zinc-400 border-zinc-700';
-      dotStyle = 'bg-zinc-500';
       Icon = HelpCircle;
       defaultLabel = 'غير مجدول';
       break;

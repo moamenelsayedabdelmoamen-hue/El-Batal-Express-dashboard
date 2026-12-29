@@ -8,12 +8,6 @@ import {
   Check,
   Phone,
   MapPin,
-  FileText,
-  DollarSign,
-  AlertCircle,
-  Clock,
-  Sparkles,
-  ChevronDown,
   User as UserIcon,
 } from 'lucide-react';
 import { Restaurant, Captain } from '../../types';

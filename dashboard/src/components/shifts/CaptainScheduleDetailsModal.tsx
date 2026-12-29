@@ -2,15 +2,12 @@ import React from 'react';
 import {
   X,
   Calendar,
-  Clock,
-  Phone,
   Bike,
   Edit2,
   PauseCircle,
   PlayCircle,
   Moon,
   Sparkles,
-  CheckCircle2,
 } from 'lucide-react';
 import {
   Captain,

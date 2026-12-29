@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Download, FileSpreadsheet, FileText, ChevronDown, Check } from 'lucide-react';
+import { Download, FileSpreadsheet, FileText, ChevronDown } from 'lucide-react';
 
 interface ExportButtonProps {
   onExportExcel: () => void;
@@ -16,7 +16,6 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
   label = 'تصدير البيانات',
   count,
   className = '',
-  compact = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
