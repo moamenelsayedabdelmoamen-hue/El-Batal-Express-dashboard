@@ -6,7 +6,7 @@ on:
       - main
 
 concurrency:
-  group: firebase-hosting-shared-preview
+  group: firebase-hosting-pr-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 permissions:
@@ -35,6 +35,10 @@ jobs:
         working-directory: dashboard
         run: npm run lint
 
+      - name: Type-check dashboard
+        working-directory: dashboard
+        run: npm run typecheck
+
       - name: Build dashboard
         working-directory: dashboard
         env:
@@ -53,5 +57,5 @@ jobs:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_EL_BATAL_EXPRESS_956AE }}
           projectId: el-batal-express-956ae
-          channelId: pr101-feat-live-map-clicka
+          channelId: pr${{ github.event.pull_request.number }}
           expires: 7d
