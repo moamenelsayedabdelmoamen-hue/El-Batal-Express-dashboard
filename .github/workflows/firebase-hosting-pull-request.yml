@@ -5,6 +5,10 @@ on:
     branches:
       - main
 
+concurrency:
+  group: firebase-hosting-shared-preview
+  cancel-in-progress: true
+
 permissions:
   checks: write
   contents: read
@@ -49,5 +53,5 @@ jobs:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_EL_BATAL_EXPRESS_956AE }}
           projectId: el-batal-express-956ae
-          channelId: pr-${{ github.event.pull_request.number }}
+          channelId: pr-101
           expires: 7d
