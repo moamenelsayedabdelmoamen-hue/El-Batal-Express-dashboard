@@ -27,21 +27,5 @@ jobs:
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-service-account.json"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-service-account.json" >> "$GITHUB_ENV"
 
-      - name: Delete PR preview channel when it exists
-        run: |
-          set +e
-          output=$(npx --yes firebase-tools@latest hosting:channel:delete "pr-${{ github.event.pull_request.number }}" \
-            --site elbatalexpress \
-            --project el-batal-express-956ae \
-            --force 2>&1)
-          status=$?
-          set -e
-          printf '%s\\n' "$output"
-          if [ "$status" -eq 0 ]; then
-            exit 0
-          fi
-          if printf '%s' "$output" | grep -Eqi '404|Not Found|Could not delete channel'; then
-            echo "Preview channel does not exist; nothing to clean up."
-            exit 0
-          fi
-          exit "$status"
+      - name: Preserve shared preview channel
+        run: echo "The shared Firebase preview channel pr-101 is intentionally retained for reuse."
