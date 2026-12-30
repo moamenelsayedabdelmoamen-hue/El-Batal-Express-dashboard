@@ -54,7 +54,7 @@ jobs:
       - name: Deploy captain notification and order dispatch Cloud Functions
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: >-
-          firebase deploy --only functions:askBatalAI,functions:verifyAdminLoginTurnstile,functions:sendCaptainPushNotification,functions:acceptOrder,functions:expireDeliveryOffer,functions:adminAssignCaptain,functions:adminDispatchOrder,functions:onOrderCreatedDispatch,functions:onOrderUpdatedDispatch,functions:retryNoCaptainOrdersWhenCaptainAvailable,functions:retryNoCaptainOrdersWhenCaptainScheduleChanges,functions:reassignOrderOffer,functions:sweepExpiredOrderOffers,functions:adminConfirmOrderData,functions:merchantConfirmOrder --project el-batal-express-956ae
+          firebase deploy --only functions:askBatalAI,functions:verifyAdminLoginTurnstile,functions:sendCaptainPushNotification,functions:acceptOrder,functions:expireDeliveryOffer,functions:adminAssignCaptain,functions:adminDispatchOrder,functions:onOrderCreatedDispatch,functions:onOrderUpdatedDispatch,functions:retryNoCaptainOrdersWhenCaptainAvailable,functions:retryNoCaptainOrdersWhenCaptainScheduleChanges,functions:reassignOrderOffer,functions:sweepExpiredOrderOffers,functions:adminConfirmOrderData,functions:merchantConfirmOrder,functions:previewDailyOrdersAnalytics --project el-batal-express-956ae
 
       # Gen 2 callable functions need Cloud Run Invoker access for the browser's
       # unauthenticated CORS preflight. Firebase callable auth is still enforced
