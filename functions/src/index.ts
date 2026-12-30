@@ -685,9 +685,16 @@ export const previewDailyOrdersAnalytics = onCall(
     } catch (error) {
       if (error instanceof HttpsError) throw error;
 
+      const errorCode =
+        error && typeof error === "object" && "code" in error
+          ? String((error as {code?: unknown}).code ?? "unknown").slice(0, 80)
+          : "unknown";
       logger.error("Daily orders analytics dry-run failed", {
         dateKey,
-        error: error instanceof Error ? error.message : "unknown",
+        errorName: error instanceof Error ? error.name : typeof error,
+        errorCode,
+        errorMessage: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : undefined,
       });
 
       throw new HttpsError(
