@@ -2,6 +2,7 @@ import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Activity, ArrowUpLeft, Bike, CreditCard, Package, Receipt, Store, ShieldAlert, CalendarDays } from 'lucide-react';
 import { DailyOrdersAnalyticsPreview } from '../components/reports/DailyOrdersAnalyticsPreview';
+import { MerchantReportPreview } from '../components/reports/MerchantReportPreview';
 
 const sections = [
   { title: 'تقارير الطلبات', description: 'تحليل الطلبات اليومية وحالاتها ومؤشرات النشاط.', path: '/reports/orders', icon: Package, tone: 'text-violet-400 bg-violet-500/10 border-violet-500/20' },
@@ -23,6 +24,13 @@ const detailText: Record<string, { title: string; description: string; source: s
 export const ReportsPage: React.FC = () => {
   const { pathname } = useLocation();
   const detail = detailText[pathname];
+
+  if (pathname === '/reports/merchants') {
+    return <div dir="rtl" className="space-y-5">
+      <div><Link to="/reports" className="text-xs font-bold text-amber-400 hover:text-amber-300">← كل التقارير</Link><h1 className="mt-3 text-2xl font-black text-white">تقارير التجار</h1><p className="mt-2 text-sm text-zinc-400">تحليل نشاط التجار وجودة تنفيذ الطلبات حسب اليوم.</p></div>
+      <MerchantReportPreview />
+    </div>;
+  }
 
   if (pathname === '/reports/orders') {
     return <div dir="rtl" className="space-y-5">
