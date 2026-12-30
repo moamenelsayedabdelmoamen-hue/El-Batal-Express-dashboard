@@ -30,6 +30,7 @@ import {
   getPreviousCairoDateKey,
   readOrdersForCairoDate,
 } from "./dailyOrdersSync.js";
+import {buildMerchantReport} from "./merchantReports.js";
 import {generateBatalAiAnswer} from "./aiAssistant.js";
 import {getBatalAiOperationalContext} from "./aiOperationalContext.js";
 import {DomainHttpsError, ReassignTaskPayload} from "./types.js";
@@ -693,6 +694,73 @@ export const previewDailyOrdersAnalytics = onCall(
         "internal",
         "تعذر تنفيذ معاينة تحليلات الطلبات حالياً."
       );
+    }
+  }
+);
+
+
+/**
+ * Admin-only, read-only merchant activity report for one Cairo calendar day.
+ * Source documents are bounded; no PII beyond merchant display name is returned.
+ */
+export const previewMerchantReport = onCall(
+  {region: "us-central1", timeoutSeconds: 120, memory: "512MiB", maxInstances: 1},
+  async (request) => {
+    await requireAdminUid(
+      request.auth?.uid,
+      (request.auth?.token ?? {}) as Record<string, unknown>
+    );
+
+    const payload = (request.data ?? {}) as Record<string, unknown>;
+    if (
+      payload.date !== undefined &&
+      (typeof payload.date !== "string" || !payload.date.trim())
+    ) {
+      throw new HttpsError("invalid-argument", "التاريخ يجب أن يكون بصيغة YYYY-MM-DD.");
+    }
+    const dateKey = typeof payload.date === "string"
+      ? payload.date.trim()
+      : getPreviousCairoDateKey();
+    try {
+      getCairoDateBounds(dateKey);
+    } catch {
+      throw new HttpsError("invalid-argument", "تاريخ التقرير غير صالح.");
+    }
+
+    try {
+      const db = getFirestore();
+      const [merchantsSnapshot, restaurantsSnapshot, orderRead] = await Promise.all([
+        db.collection("merchants").limit(5001).get(),
+        db.collection("restaurants").limit(5001).get(),
+        readOrdersForCairoDate(db, dateKey),
+      ]);
+      if (merchantsSnapshot.size > 5000 || restaurantsSnapshot.size > 5000) {
+        throw new HttpsError(
+          "resource-exhausted",
+          "عدد سجلات التجار تجاوز حد التقرير الآمن. يلزم تقسيم القراءة إلى صفحات."
+        );
+      }
+      const documents = new Map<string, {id: string; data: Record<string, unknown>}>();
+      for (const snapshot of [restaurantsSnapshot, merchantsSnapshot]) {
+        for (const document of snapshot.docs) {
+          documents.set(document.id, {id: document.id, data: document.data()});
+        }
+      }
+      const result = buildMerchantReport(dateKey, Array.from(documents.values()), orderRead);
+      logger.info("Merchant read-only report completed", {
+        dateKey,
+        merchantsTotal: result.merchantsTotal,
+        ordersTotal: result.ordersTotal,
+        ordersMatchedToMerchant: result.ordersMatchedToMerchant,
+      });
+      return result;
+    } catch (error) {
+      if (error instanceof HttpsError) throw error;
+      logger.error("Merchant report read failed", {
+        dateKey,
+        error: error instanceof Error ? error.message : "unknown",
+      });
+      throw new HttpsError("internal", "تعذر تحميل تقرير التجار حالياً.");
     }
   }
 );
