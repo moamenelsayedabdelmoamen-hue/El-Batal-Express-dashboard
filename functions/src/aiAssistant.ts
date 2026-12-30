@@ -60,7 +60,7 @@ export async function generateBatalAiAnswer(
           content: context
             ? `سياق تشغيلي مصرح به:\n${context}\n\nسؤال المسؤول:\n${message}`
             : message,
-        }
+        },
       ],
       temperature: 0.2,
       max_tokens: 900,
