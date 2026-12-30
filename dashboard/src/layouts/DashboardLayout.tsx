@@ -8,6 +8,7 @@ import { NotificationProvider } from '../contexts/NotificationContext';
 import { BatalAiAssistant } from '../components/common/BatalAiAssistant';
 
 function getPageTitle(pathname: string): string {
+  if (pathname.includes('/reports')) return 'مركز التقارير والتحليلات';
   if (pathname.includes('/ai-assistant')) return 'مساعد البطل الذكي';
   if (pathname.includes('/live-map')) return 'الخريطة المباشرة والمواقع الحية';
   if (pathname.includes('/send-order')) return 'إرسال طلب إلى كابتن التوصيل';

@@ -22,6 +22,7 @@ import {
   Wallet,
   BellRing,
   Sparkles,
+  ChartNoAxesCombined,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotifications } from '../../contexts/NotificationContext';
@@ -62,6 +63,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         { to: '/live-map', label: 'الخريطة المباشرة', icon: Compass },
         { to: '/send-order', label: 'إرسال طلب لكابتن', icon: Send },
         { to: '/orders', label: 'الطلبات', icon: ShoppingBag },
+        { to: '/reports', label: 'التقارير', icon: ChartNoAxesCombined },
       ],
     },
     {

@@ -31,6 +31,7 @@ const CaptainRegistrationsPage = React.lazy(() => import('./pages/CaptainRegistr
 const WalletPage = React.lazy(() => import('./pages/Wallet').then((module) => ({ default: module.WalletPage })));
 const CaptainNotificationsPage = React.lazy(() => import('./pages/CaptainNotifications').then((module) => ({ default: module.CaptainNotificationsPage })));
 const AIAssistantPage = React.lazy(() => import('./pages/AIAssistant').then((module) => ({ default: module.AIAssistantPage })));
+const ReportsPage = React.lazy(() => import('./pages/Reports').then((module) => ({ default: module.ReportsPage })));
 
 export default function App() {
   return (
@@ -63,6 +64,7 @@ export default function App() {
                 <Route element={<ProtectedRoute />}>
                   <Route element={<DashboardLayout />}>
                     <Route path="/dashboard" element={<DashboardPage />} />
+                    <Route path="/reports/*" element={<ReportsPage />} />
                     <Route path="/ai-assistant" element={<AIAssistantPage />} />
                     <Route path="/live-map" element={<LiveMapPage />} />
                     <Route path="/send-order" element={<SendOrderPage />} />

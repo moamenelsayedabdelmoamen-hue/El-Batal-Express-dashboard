@@ -26,7 +26,8 @@ const contextCache = new Map<string, CachedContext>();
  */
 export function detectAiOperationalScope(message: string): AiOperationalScope {
   const normalized = message.trim().toLowerCase();
-  const overview = /تشغيل|تقرير|تقارير|ملخص|إحص|احص|مؤشرات|الأداء|الاداء|لوحة التحكم|dashboard|overview/u.test(normalized);
+  const overview =
+    /تشغيل|تقرير|تقارير|ملخص|إحص|احص|مؤشرات|الأداء|الاداء|لوحة التحكم|dashboard|overview/u.test(normalized);
   const orders = overview ||
     /طلب|طلبات|أوردر|اوردر|شحنة|شحنات|توصيل|تأخير|ملغي|إلغاء|مرتجع|dispatch|order|shipment/u.test(normalized);
   const captains = overview ||

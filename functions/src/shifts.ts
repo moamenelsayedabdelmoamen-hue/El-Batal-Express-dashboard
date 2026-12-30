@@ -289,7 +289,6 @@ export function evaluateScheduleDocAtTime(
 }
 
 
-
 /** Returns a stable key for the active shift or the shift starting within 30 minutes. */
 export function getScheduleShiftKeyAtTime(
   scheduleDoc: Record<string, unknown> | undefined,
