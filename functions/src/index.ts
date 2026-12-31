@@ -2975,6 +2975,96 @@ export const onMerchantOrderNotification = onDocumentWritten(
   }
 );
 
+
+/**
+ * Sends one reminder three days before a merchant subscription ends.
+ * The deterministic delivery ledger prevents repeat reminders on later daily runs.
+ */
+export const notifyMerchantsSubscriptionExpiringSoon = onSchedule(
+  {schedule: "0 9 * * *", timeZone: "Africa/Cairo", region: "us-central1", retryCount: 2},
+  async () => {
+    const now = Date.now();
+    const reminderWindowEnd = now + 3 * 24 * 60 * 60 * 1000;
+    const subscriptions = await getFirestore()
+      .collection("subscriptions")
+      .where("endDateMs", ">", now)
+      .where("endDateMs", "<=", reminderWindowEnd)
+      .limit(500)
+      .get();
+
+    for (const subscriptionDoc of subscriptions.docs) {
+      const merchantId = readString(subscriptionDoc.data(), "merchantId") || subscriptionDoc.id;
+      if (!merchantId) continue;
+      const merchantRef = getFirestore().collection("merchants").doc(merchantId);
+      const merchantSnap = await merchantRef.get();
+      if (!merchantSnap.exists) continue;
+      const merchant = merchantSnap.data() ?? {};
+      const status = readString(subscriptionDoc.data(), "status", "subscriptionStatus").toLowerCase();
+      if (status && !["active", "approved"].includes(status)) continue;
+
+      const endDateMs = readNumber(subscriptionDoc.data(), "endDateMs") ?? 0;
+      const reminderId = `subscription_expiring_${merchantId}_${endDateMs}`;
+      const deliveryRef = getFirestore().collection("merchant_notification_delivery")
+        .doc(createHash("sha256").update(reminderId, "utf8").digest("hex"));
+      const deliverySnap = await deliveryRef.get();
+      if (deliverySnap.exists && deliverySnap.get("status") === "sent") continue;
+
+      const token = readString(merchant, "fcmToken", "pushToken").trim();
+      if (!token) {
+        await deliveryRef.set({
+          merchantId, type: "SUBSCRIPTION_EXPIRING_SOON",
+          status: "skipped_no_token", createdAt: FieldValue.serverTimestamp(),
+        }, {merge: true});
+        continue;
+      }
+
+      const title = "تنبيه: اشتراكك على وشك الانتهاء";
+      const endDate = readString(subscriptionDoc.data(), "endDate", "subscriptionEndDate") ||
+        new Date(endDateMs).toLocaleDateString("en-CA", {timeZone: "Africa/Cairo"});
+      const body = `تنتهي باقتك الحالية في ${endDate}. جدّد الاشتراك لتجنب توقف استقبال الطلبات.`;
+      await deliveryRef.set({
+        merchantId, type: "SUBSCRIPTION_EXPIRING_SOON",
+        status: "pending", updatedAt: FieldValue.serverTimestamp(),
+      }, {merge: true});
+      try {
+        await getMessaging().send({
+          token,
+          notification: {title, body},
+          data: {
+            type: "SUBSCRIPTION_EXPIRING_SOON",
+            eventId: reminderId,
+            dedupeKey: reminderId,
+            merchantId,
+            title,
+            body,
+          },
+          android: {
+            priority: "high",
+            notification: {channelId: "subscription_sync_channel", sound: "default"},
+          },
+        });
+        await deliveryRef.set({
+          status: "sent", sentAt: FieldValue.serverTimestamp(),
+        }, {merge: true});
+      } catch (error) {
+        const code = error && typeof error === "object" && "code" in error
+          ? String((error as {code?: unknown}).code ?? "")
+          : "";
+        if (code === "messaging/registration-token-not-registered" ||
+            code === "messaging/invalid-registration-token") {
+          await merchantRef.update({fcmToken: FieldValue.delete()});
+          await deliveryRef.set({status: "invalid_token", errorCode: code}, {merge: true});
+          continue;
+        }
+        logger.error("Subscription expiry reminder failed", {
+          merchantId, error: error instanceof Error ? error.message : String(error),
+        });
+        throw error;
+      }
+    }
+  }
+);
+
 async function allowCaptainDispatchRetry(captainId: string): Promise<boolean> {
   const ref = getFirestore().collection("dispatch_retry_cooldowns").doc(captainId);
   const nowMs = Date.now();
