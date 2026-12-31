@@ -662,7 +662,9 @@ export class OrderServerService {
     const uid = requireAuthUid(authUid);
     const orderId = requireValidOrderId(data?.orderId ?? data?.rawOrderId);
     const nowMs = this.effects.now();
-    const dayKey = getCairoTimeContext(nowMs).dayKey;
+    const timeContext = getCairoTimeContext(nowMs);
+    const dayKey = timeContext.dayKey;
+    const monthKey = timeContext.monthKey;
 
     const orderRef = this.db.collection("orders").doc(orderId);
     const captainRef = this.db.collection("captains").doc(uid);
@@ -670,13 +672,15 @@ export class OrderServerService {
       .collection("transactions")
       .doc(`delivery_${orderId}`);
     const dailyWalletRef = captainRef.collection("daily_wallets").doc(dayKey);
+    const monthlyWalletRef = captainRef.collection("monthly_wallets").doc(monthKey);
     const s = this.effects.sentinels;
 
     return this.db.runTransaction(async (tx) => {
-      const [orderSnap, captainSnap, existingLedgerSnap] = await Promise.all([
+      const [orderSnap, captainSnap, existingLedgerSnap, monthlyWalletSnap] = await Promise.all([
         tx.get(orderRef),
         tx.get(captainRef),
         tx.get(txDocRef),
+        tx.get(monthlyWalletRef),
       ]);
 
       if (!orderSnap.exists) {
@@ -796,6 +800,7 @@ export class OrderServerService {
         amount: earnedAmount,
         currency: "EGP",
         dayKey,
+        monthKey,
         createdAt: s.serverTimestamp(),
       });
 
@@ -821,6 +826,21 @@ export class OrderServerService {
           captainId: uid,
           totalEarnings: s.increment(earnedAmount),
           deliveredOrdersCount: s.increment(1),
+          updatedAt: s.serverTimestamp(),
+        },
+        {merge: true}
+      );
+
+      const existingMonthlyWallet = monthlyWalletSnap.data() ?? {};
+      tx.set(
+        monthlyWalletRef,
+        {
+          monthKey,
+          captainId: uid,
+          totalEarnings: s.increment(earnedAmount),
+          deliveredOrdersCount: s.increment(1),
+          status: existingMonthlyWallet.status || "open",
+          openedAt: existingMonthlyWallet.openedAt || s.serverTimestamp(),
           updatedAt: s.serverTimestamp(),
         },
         {merge: true}

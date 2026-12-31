@@ -843,10 +843,17 @@ describe("El-Batal Cloud Functions Order Server Service", () => {
     assert.equal(dailyWallet.totalEarnings, 50.0);
     assert.equal(dailyWallet.deliveredOrdersCount, 1);
 
+    const monthKey = getCairoTimeContext(now).monthKey;
+    const monthlyWallet = db.getDocData(`captains/cap_1/monthly_wallets/${monthKey}`);
+    assert.equal(monthlyWallet.totalEarnings, 50.0);
+    assert.equal(monthlyWallet.deliveredOrdersCount, 1);
+    assert.equal(monthlyWallet.status, "open");
+
     const ledger = db.getDocData("captains/cap_1/transactions/delivery_ord_life");
     assert.equal(ledger.amount, 50.0);
     assert.equal(ledger.platformCommission, 0);
     assert.equal(ledger.grossDeliveryFee, 50.0);
+    assert.equal(ledger.monthKey, monthKey);
   });
 
   it("8. resolveCaptainEmailByPhone supports legacy role-only captains and ignores non-captains", async () => {

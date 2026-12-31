@@ -3023,6 +3023,9 @@ export const onOrderDeletedReverseCaptainWallet = onDocumentDeleted(
       const ledger = ledgerSnapshot.data() ?? {};
       const amount = Number(ledger.amount);
       const dayKey = typeof ledger.dayKey === "string" ? ledger.dayKey : "";
+      const monthKey = typeof ledger.monthKey === "string"
+        ? ledger.monthKey
+        : (dayKey ? dayKey.slice(0, 7) : "");
       if (
         ledger.type !== "delivery_earning" ||
         ledger.orderId !== orderId ||
@@ -3030,9 +3033,7 @@ export const onOrderDeletedReverseCaptainWallet = onDocumentDeleted(
         amount <= 0
       ) {
         logger.error("Deleted order has an invalid captain delivery ledger; wallet was not changed.", {
-          orderId,
-          captainId,
-          ledgerType: ledger.type,
+          orderId, captainId, ledgerType: ledger.type,
         });
         return;
       }
@@ -3040,9 +3041,13 @@ export const onOrderDeletedReverseCaptainWallet = onDocumentDeleted(
       const dailyWalletRef = dayKey
         ? captainRef.collection("daily_wallets").doc(dayKey)
         : undefined;
-      const [captainSnapshot, dailyWalletSnapshot] = await Promise.all([
+      const monthlyWalletRef = monthKey
+        ? captainRef.collection("monthly_wallets").doc(monthKey)
+        : undefined;
+      const [captainSnapshot, dailyWalletSnapshot, monthlyWalletSnapshot] = await Promise.all([
         transaction.get(captainRef),
         dailyWalletRef ? transaction.get(dailyWalletRef) : Promise.resolve(undefined),
+        monthlyWalletRef ? transaction.get(monthlyWalletRef) : Promise.resolve(undefined),
       ]);
 
       if (captainSnapshot.exists) {
@@ -3071,12 +3076,22 @@ export const onOrderDeletedReverseCaptainWallet = onDocumentDeleted(
         transaction.update(dailyWalletRef, dailyUpdate);
       }
 
+      // Corrections intentionally update the original month, even after it is closed.
+      // The deterministic earning ledger is deleted in this same transaction, so retries
+      // cannot apply the reversal twice.
+      if (monthlyWalletRef && monthlyWalletSnapshot?.exists) {
+        const monthly = monthlyWalletSnapshot.data() ?? {};
+        transaction.update(monthlyWalletRef, {
+          totalEarnings: Math.max(0, (Number(monthly.totalEarnings) || 0) - amount),
+          deliveredOrdersCount: Math.max(0, (Number(monthly.deliveredOrdersCount) || 0) - 1),
+          updatedAt: FieldValue.serverTimestamp(),
+          lastCorrectionAt: FieldValue.serverTimestamp(),
+        });
+      }
+
       transaction.delete(ledgerRef);
       logger.info("Reversed captain delivery earning after order deletion.", {
-        orderId,
-        captainId,
-        amount,
-        dayKey,
+        orderId, captainId, amount, dayKey, monthKey,
       });
     });
   }
