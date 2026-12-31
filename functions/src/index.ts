@@ -8,6 +8,7 @@ import {defineSecret} from "firebase-functions/params";
 import * as logger from "firebase-functions/logger";
 import {
   onDocumentCreated,
+  onDocumentDeleted,
   onDocumentUpdated,
   onDocumentWritten,
 } from "firebase-functions/v2/firestore";
@@ -2996,6 +2997,90 @@ export const onOrderCreatedDispatch = onDocumentCreated(
 /**
  * Trigger 2: Handles admin/merchant manual re-queue to searching state without looping.
  */
+/**
+ * Reverses a captain's delivery earning when an order document is deleted.
+ * The deterministic delivery ledger is the source of truth; deleting it and
+ * reversing the wallet aggregates in one transaction makes trigger retries safe.
+ */
+export const onOrderDeletedReverseCaptainWallet = onDocumentDeleted(
+  {document: "orders/{orderId}", region: "us-central1", retry: true},
+  async (event) => {
+    const order = event.data?.data() as Record<string, unknown> | undefined;
+    if (!order) return;
+
+    const captainId = extractOrderCaptainUid(order);
+    if (!captainId) return;
+
+    const orderId = event.params.orderId;
+    const firestore = getFirestore();
+    const captainRef = firestore.collection("captains").doc(captainId);
+    const ledgerRef = captainRef.collection("transactions").doc("delivery_" + orderId);
+
+    await firestore.runTransaction(async (transaction) => {
+      const ledgerSnapshot = await transaction.get(ledgerRef);
+      if (!ledgerSnapshot.exists) return;
+
+      const ledger = ledgerSnapshot.data() ?? {};
+      const amount = Number(ledger.amount);
+      const dayKey = typeof ledger.dayKey === "string" ? ledger.dayKey : "";
+      if (
+        ledger.type !== "delivery_earning" ||
+        ledger.orderId !== orderId ||
+        !Number.isFinite(amount) ||
+        amount <= 0
+      ) {
+        logger.error("Deleted order has an invalid captain delivery ledger; wallet was not changed.", {
+          orderId,
+          captainId,
+          ledgerType: ledger.type,
+        });
+        return;
+      }
+
+      const dailyWalletRef = dayKey
+        ? captainRef.collection("daily_wallets").doc(dayKey)
+        : undefined;
+      const [captainSnapshot, dailyWalletSnapshot] = await Promise.all([
+        transaction.get(captainRef),
+        dailyWalletRef ? transaction.get(dailyWalletRef) : Promise.resolve(undefined),
+      ]);
+
+      if (captainSnapshot.exists) {
+        const captain = captainSnapshot.data() ?? {};
+        const currentBalance = Number(captain.walletBalance ?? 0);
+        const currentOrders = Number(captain.totalOrdersCount ?? 0);
+        transaction.update(captainRef, {
+          walletBalance: Math.max(0, (Number.isFinite(currentBalance) ? currentBalance : 0) - amount),
+          totalOrdersCount: Math.max(0, (Number.isFinite(currentOrders) ? currentOrders : 0) - 1),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
+
+      if (dailyWalletRef && dailyWalletSnapshot?.exists) {
+        const daily = dailyWalletSnapshot.data() ?? {};
+        const dailyUpdate: Record<string, unknown> = {
+          totalEarnings: Math.max(0, (Number(daily.totalEarnings) || 0) - amount),
+          deliveredOrdersCount: Math.max(0, (Number(daily.deliveredOrdersCount) || 0) - 1),
+          updatedAt: FieldValue.serverTimestamp(),
+        };
+        for (const field of ["balanceAtClose", "closingBalance"]) {
+          if (typeof daily[field] === "number") {
+            dailyUpdate[field] = Math.max(0, (daily[field] as number) - amount);
+          }
+        }
+        transaction.update(dailyWalletRef, dailyUpdate);
+      }
+
+      transaction.delete(ledgerRef);
+      logger.info("Reversed captain delivery earning after order deletion.", {
+        orderId,
+        captainId,
+        amount,
+        dayKey,
+      });
+    });
+  }
+);
 export const onOrderUpdatedDispatch = onDocumentUpdated(
   {document: "orders/{orderId}", region: "us-central1", retry: true},
   async (event) => {
