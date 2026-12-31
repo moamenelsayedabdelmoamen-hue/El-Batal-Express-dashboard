@@ -16,6 +16,7 @@ function getPageTitle(pathname: string): string {
   if (pathname.includes('/merchants') || pathname.includes('/restaurants')) return 'إدارة التجار';
   if (pathname.includes('/captain-registrations')) return 'طلبات تسجيل الكباتن';
   if (pathname.includes('/captain-notifications')) return 'إشعارات الكباتن';
+  if (pathname.includes('/merchant-notifications')) return 'إشعارات التجار';
   if (pathname.includes('/captains')) return 'إدارة الكباتن';
   if (pathname.includes('/wallet')) return 'محفظة الكباتن والأرصدة';
   if (pathname.includes('/orders')) return 'إدارة الطلبات';
