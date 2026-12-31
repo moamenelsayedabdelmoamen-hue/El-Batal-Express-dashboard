@@ -53,7 +53,9 @@ async function seedBaseEcosystem() {
     });
     await setDoc(doc(adminDb, 'admins', 'admin_suspended'), {
       role: 'admin',
-      email: 'suspended@elbatal.com',
+      // Deliberately use the hardcoded notification-admin address to prove that
+      // the Storage allowlist cannot override a suspended Firestore admin record.
+      email: 'admin@elbatalexpress.com',
       emailVerified: true,
       status: 'suspended',
     });
@@ -438,14 +440,42 @@ describe('El-Batal Express Real Firebase Emulator Security Audit (Firestore + St
     const user1Db = testEnv.authenticatedContext('user_1').firestore();
     const merch1Db = testEnv.authenticatedContext('merchant_1').firestore();
 
-    // Captain 1 CAN update safe operational/presence/image-path fields on own doc
+    // Captain 1 can update only non-sensitive profile/image data directly.
     await assertSucceeds(
       updateDoc(doc(cap1Db, 'captains', 'captain_1'), {
-        presenceStatus: 'available',
-        isOnline: true,
         profileImagePath: 'captains/captain_1/profile/profile.jpg',
       })
     );
+
+    // Ready / Working / Offline and online state are server-owned and must use updateCaptainShiftPresence.
+    await assertFails(updateDoc(doc(cap1Db, 'captains', 'captain_1'), { isOnline: true }));
+    await assertFails(updateDoc(doc(cap1Db, 'captains', 'captain_1'), { isOnline: false }));
+    await assertFails(updateDoc(doc(cap1Db, 'captains', 'captain_1'), { presenceStatus: 'working' }));
+    await assertFails(updateDoc(doc(cap1Db, 'captains', 'captain_1'), { availabilityStatus: 'available' }));
+    await assertFails(updateDoc(doc(cap1Db, 'captains', 'captain_1'), { shiftStatus: 'inside_shift' }));
+
+    // Legacy-shaped captain docs without any positive approval marker fail closed.
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const privilegedDb = ctx.firestore();
+      await setDoc(doc(privilegedDb, 'captains', 'legacy_without_approval'), {
+        uid: 'legacy_without_approval',
+        accountType: 'captain',
+        role: 'captain',
+        isOnline: true,
+      });
+      await setDoc(doc(privilegedDb, 'orders', 'order_offered_to_unapproved_legacy'), {
+        orderNumber: 'EXP-LEGACY',
+        status: 'pending',
+        captainId: '',
+        offeredCaptainId: 'legacy_without_approval',
+        eligibleCaptainIds: ['legacy_without_approval'],
+        merchantId: 'merchant_1',
+        customerId: 'user_1',
+        deliveryFee: 30,
+      });
+    });
+    const legacyCaptainDb = testEnv.authenticatedContext('legacy_without_approval').firestore();
+    await assertFails(getDoc(doc(legacyCaptainDb, 'orders', 'order_offered_to_unapproved_legacy')));
 
     // Captain 1 CANNOT tamper with walletBalance, subscriptions, rating, status, role, or activeMerchantId
     await assertFails(updateDoc(doc(cap1Db, 'captains', 'captain_1'), { walletBalance: 99999 }));
@@ -528,8 +558,18 @@ describe('El-Batal Express Real Firebase Emulator Security Audit (Firestore + St
 
   test('6. Admin account has verified management access across Storage and Firestore', async () => {
     const adminCtx = testEnv.authenticatedContext('admin_1', { role: 'admin', email_verified: true });
-    const suspendedAdminDb = testEnv.authenticatedContext('admin_suspended', { email_verified: true }).firestore();
+    const suspendedAdminCtx = testEnv.authenticatedContext('admin_suspended', {
+      email: 'admin@elbatalexpress.com',
+      email_verified: true,
+    });
+    const suspendedAdminDb = suspendedAdminCtx.firestore();
+    const suspendedAdminStorage = suspendedAdminCtx.storage(BUCKET_URL);
     await assertFails(updateDoc(doc(suspendedAdminDb, 'captains', 'captain_1'), { status: 'blocked' }));
+    await assertFails(
+      uploadBytes(ref(suspendedAdminStorage, 'captain_notifications/suspended-admin.jpg'), SAMPLE_JPEG_BYTES, {
+        contentType: 'image/jpeg',
+      })
+    );
     const adminDb = adminCtx.firestore();
     const adminStorage = adminCtx.storage(BUCKET_URL);
 
