@@ -831,6 +831,7 @@ export class OrderServerService {
         {merge: true}
       );
 
+      const existingMonthlyWallet = monthlyWalletSnap.data() ?? {};
       tx.set(
         monthlyWalletRef,
         {
@@ -838,10 +839,8 @@ export class OrderServerService {
           captainId: uid,
           totalEarnings: s.increment(earnedAmount),
           deliveredOrdersCount: s.increment(1),
-          status: monthlyWalletSnap.exists ? (monthlyWalletSnap.get("status") || "open") : "open",
-          openedAt: monthlyWalletSnap.exists
-            ? (monthlyWalletSnap.get("openedAt") || s.serverTimestamp())
-            : s.serverTimestamp(),
+          status: existingMonthlyWallet.status || "open",
+          openedAt: existingMonthlyWallet.openedAt || s.serverTimestamp(),
           updatedAt: s.serverTimestamp(),
         },
         {merge: true}
