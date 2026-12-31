@@ -108,7 +108,7 @@ export const MerchantNotificationsPage: React.FC = () => {
       if (input) input.value = '';
     } catch (sendError) {
       const message = sendError instanceof Error ? sendError.message : 'حدث خطأ غير متوقع.';
-      setError(message.replace(/^FirebaseError:\\s*/i, ''));
+      setError(message.replace(/^FirebaseError:\s*/i, ''));
     } finally { setSending(false); }
   };
 
