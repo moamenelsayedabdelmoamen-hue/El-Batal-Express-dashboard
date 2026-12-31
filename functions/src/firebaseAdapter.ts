@@ -300,6 +300,12 @@ export function createAdminManualSubscriptionEffects(): ManualSubscriptionEffect
         subscription_approved: "SUBSCRIPTION_ACTIVATED",
         subscription_rejected: "SUBSCRIPTION_REJECTED",
         subscription_resubmission_requested: "SUBSCRIPTION_RESUBMISSION_REQUIRED",
+        subscription_suspended: "SUBSCRIPTION_SUSPENDED",
+        subscription_reactivated: "SUBSCRIPTION_REACTIVATED",
+        subscription_cancelled: "SUBSCRIPTION_CANCELLED",
+        subscription_expired: "SUBSCRIPTION_EXPIRED",
+        subscription_renewed: "SUBSCRIPTION_RENEWED",
+        subscription_pending: "SUBSCRIPTION_UPDATED",
       };
 
       try {
