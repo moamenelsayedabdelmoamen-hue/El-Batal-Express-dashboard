@@ -24,6 +24,7 @@ const WEEKDAY_ORDER = [
 
 export interface CairoTimeContext {
   dayKey: string;
+  monthKey: string;
   weekdayKey: string;
   prevWeekdayKey: string;
   minutesSinceMidnight: number;
@@ -75,6 +76,7 @@ export function getCairoTimeContext(nowMs: number): CairoTimeContext {
 
   return {
     dayKey: `${year}-${month}-${day}`,
+    monthKey: `${year}-${month}`,
     weekdayKey,
     prevWeekdayKey,
     minutesSinceMidnight: hour * 60 + minute,
