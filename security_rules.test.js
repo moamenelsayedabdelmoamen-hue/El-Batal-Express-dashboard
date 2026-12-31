@@ -752,8 +752,12 @@ describe('El-Batal Express Real Firebase Emulator Security Audit (Firestore + St
     );
 
     // 9. Merchant notification images are admin-upload-only.
+    const notificationAdminStorage = testEnv.authenticatedContext('notification_admin', {
+      email: 'admin@elbatalexpress.com',
+      email_verified: true,
+    }).storage(BUCKET_URL);
     await assertSucceeds(
-      uploadBytes(ref(adminStorage, 'merchant_notifications/admin-image.jpg'), SAMPLE_JPEG_BYTES, {
+      uploadBytes(ref(notificationAdminStorage, 'merchant_notifications/admin-image.jpg'), SAMPLE_JPEG_BYTES, {
         contentType: 'image/jpeg',
       })
     );
