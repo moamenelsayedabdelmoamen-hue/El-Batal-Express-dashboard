@@ -206,7 +206,52 @@ try {
   assert.deepEqual(afterDuplicateEvent.data().reservedOrderIds, []);
   assert.equal(afterDuplicateEvent.data().capacityVersion, 1);
 
-  console.log("4/4 Test Firestore document-created manual subscription trigger");
+  console.log("4/5 Test deleting a delivered order reverses captain wallet and ledger");
+  const walletCaptainId = "it_wallet_captain_" + runId;
+  const walletOrderId = "it_wallet_order_" + runId;
+  const walletCaptainRef = db.collection("captains").doc(walletCaptainId);
+  const walletOrderRef = db.collection("orders").doc(walletOrderId);
+  const walletLedgerRef = walletCaptainRef.collection("transactions").doc("delivery_" + walletOrderId);
+  const walletDailyRef = walletCaptainRef.collection("daily_wallets").doc("2026-12-31");
+  cleanup.push(walletCaptainRef, walletOrderRef, walletLedgerRef, walletDailyRef);
+
+  await Promise.all([
+    walletCaptainRef.set({accountType: "captain", walletBalance: 150, totalOrdersCount: 3}),
+    walletOrderRef.set({orderId: walletOrderId, captainId: walletCaptainId, status: "delivered"}),
+    walletLedgerRef.set({
+      orderId: walletOrderId, captainId: walletCaptainId, type: "delivery_earning",
+      amount: 50, dayKey: "2026-12-31",
+    }),
+    walletDailyRef.set({
+      captainId: walletCaptainId, dayKey: "2026-12-31", totalEarnings: 80,
+      deliveredOrdersCount: 2, balanceAtClose: 150, closingBalance: 150,
+    }),
+  ]);
+  await walletOrderRef.delete();
+
+  const reversalStartedAt = Date.now();
+  while (Date.now() - reversalStartedAt < 45_000) {
+    const [captainAfterDelete, ledgerAfterDelete, dailyAfterDelete] = await Promise.all([
+      walletCaptainRef.get(), walletLedgerRef.get(), walletDailyRef.get(),
+    ]);
+    if (captainAfterDelete.data()?.walletBalance === 100 &&
+        captainAfterDelete.data()?.totalOrdersCount === 2 && !ledgerAfterDelete.exists &&
+        dailyAfterDelete.data()?.totalEarnings === 30 &&
+        dailyAfterDelete.data()?.deliveredOrdersCount === 1) break;
+    await delay(250);
+  }
+  const [captainAfterDelete, ledgerAfterDelete, dailyAfterDelete] = await Promise.all([
+    walletCaptainRef.get(), walletLedgerRef.get(), walletDailyRef.get(),
+  ]);
+  assert.equal(captainAfterDelete.data()?.walletBalance, 100);
+  assert.equal(captainAfterDelete.data()?.totalOrdersCount, 2);
+  assert.equal(ledgerAfterDelete.exists, false);
+  assert.equal(dailyAfterDelete.data()?.totalEarnings, 30);
+  assert.equal(dailyAfterDelete.data()?.deliveredOrdersCount, 1);
+  assert.equal(dailyAfterDelete.data()?.balanceAtClose, 100);
+  assert.equal(dailyAfterDelete.data()?.closingBalance, 100);
+
+  console.log("5/5 Test Firestore document-created manual subscription trigger");
   const requestId = `it_manual_request_${runId}`;
   const requestRef = db.collection("manual_subscription_requests").doc(requestId);
   const manualNotificationRef = db.collection("notifications")
@@ -230,7 +275,7 @@ try {
 
   assert.equal(manualNotification.amount, 100);
 
-  console.log("PASS: Firestore create/update triggers, permanent-error handling, capacity release, and manual-subscription alert");
+  console.log("PASS: Firestore create/update/delete triggers, captain wallet reversal, permanent-error handling, capacity release, and manual-subscription alert");
 } finally {
   await Promise.all(cleanup.map((ref) => ref.delete().catch(() => undefined)));
   await Promise.all([
