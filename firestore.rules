@@ -142,7 +142,14 @@ service cloud.firestore {
     }
 
     function isCaptainApprovedProfile(data) {
-      return (!('accountStatus' in data) || data.accountStatus == 'approved')
+      let accountStatus = data.get('accountStatus', null);
+      let status = data.get('status', null);
+      let hasExplicitApproval =
+        accountStatus in ['approved', 'active'] ||
+        data.get('isApproved', false) == true ||
+        status in ['active', 'online', 'offline', 'busy', 'available', 'approved'];
+      return hasExplicitApproval
+        && (!('accountStatus' in data) || data.accountStatus in ['approved', 'active'])
         && (!('isApproved' in data) || data.isApproved == true)
         && (!('isBlocked' in data) || data.isBlocked == false)
         && (!('isSuspended' in data) || data.isSuspended == false)
@@ -183,10 +190,6 @@ service cloud.firestore {
         'speed',
         'lastLocationUpdate',
         'lastLocationTimestamp',
-        'presenceStatus',
-        'availabilityStatus',
-        'shiftStatus',
-        'isOnline',
         'isLoggedIn',
         'emailVerified',
         'isEmailVerified',
@@ -208,11 +211,7 @@ service cloud.firestore {
           (!('accountType' in old) && 'role' in old && old.role == 'captain')
         )
         && isAllowedCaptainSelfUpdateKeys()
-        && (!('isOnline' in changed) || d.isOnline == false || (d.isOnline == true && approved))
         && (!('isLoggedIn' in changed) || d.isLoggedIn == false || (d.isLoggedIn == true && approved))
-        && (!('presenceStatus' in changed) || d.presenceStatus == 'offline' || approved)
-        && (!('availabilityStatus' in changed) || d.availabilityStatus == 'offline' || approved)
-        && (!changed.hasAny(['location', 'latitude', 'longitude', 'accuracy', 'bearing', 'speed', 'lastLocationUpdate', 'lastLocationTimestamp', 'shiftStatus']) || approved)
         && (!('emailVerified' in changed) || d.emailVerified == false || ('email_verified' in request.auth.token && request.auth.token.email_verified == true))
         && (!('isEmailVerified' in changed) || d.isEmailVerified == false || ('email_verified' in request.auth.token && request.auth.token.email_verified == true))
         && (!('name' in changed) || (d.name is string && d.name.size() <= 120))
