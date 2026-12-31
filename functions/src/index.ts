@@ -3163,12 +3163,27 @@ export const onOrderDeletedReverseCaptainWallet = onDocumentDeleted(
       // cannot apply the reversal twice.
       if (monthlyWalletRef && monthlyWalletSnapshot?.exists) {
         const monthly = monthlyWalletSnapshot.data() ?? {};
-        transaction.update(monthlyWalletRef, {
+        const monthlyUpdate: Record<string, unknown> = {
           totalEarnings: Math.max(0, (Number(monthly.totalEarnings) || 0) - amount),
           deliveredOrdersCount: Math.max(0, (Number(monthly.deliveredOrdersCount) || 0) - 1),
           updatedAt: FieldValue.serverTimestamp(),
           lastCorrectionAt: FieldValue.serverTimestamp(),
-        });
+        };
+        // Keep the persisted archive snapshot aligned when a deleted order is
+        // reversed after month close; the original month remains the correction target.
+        if (typeof monthly.archivedTotalEarnings === "number") {
+          monthlyUpdate.archivedTotalEarnings = Math.max(
+            0,
+            monthly.archivedTotalEarnings - amount
+          );
+        }
+        if (typeof monthly.archivedDeliveredOrdersCount === "number") {
+          monthlyUpdate.archivedDeliveredOrdersCount = Math.max(
+            0,
+            monthly.archivedDeliveredOrdersCount - 1
+          );
+        }
+        transaction.update(monthlyWalletRef, monthlyUpdate);
       }
 
       transaction.delete(ledgerRef);
