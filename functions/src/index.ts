@@ -2797,6 +2797,274 @@ export const onOrderUpdatedDispatch = onDocumentUpdated(
   }
 );
 
+
+/**
+ * Sends merchant-facing system push notifications for server-authored order lifecycle events.
+ * A deterministic event ledger makes Firestore trigger retries idempotent. The merchant token
+ * is read only from merchants/{merchantId}; captain/admin tokens are never used here.
+ */
+export const onMerchantOrderNotification = onDocumentWritten(
+  {document: "orders/{orderId}", region: "us-central1", retry: true},
+  async (event) => {
+    const after = event.data?.after.exists
+      ? event.data.after.data() as Record<string, unknown>
+      : undefined;
+    if (!after) return;
+    const before = event.data?.before.exists
+      ? event.data.before.data() as Record<string, unknown>
+      : undefined;
+    const merchantId = readString(after, "merchantId", "restaurantId", "storeId", "userId");
+    if (!merchantId) return;
+
+    const beforeStatus = before ? readNormalizedOrderStatus(before) : "";
+    const afterStatus = readNormalizedOrderStatus(after);
+    const receiptBefore = before
+      ? readString(before, "receiptImagePath", "receiptImageUrl", "receiptPath", "receiptUrl")
+      : "";
+    const receiptAfter = readString(after, "receiptImagePath", "receiptImageUrl", "receiptPath", "receiptUrl");
+    const detailsConfirmedBefore = before?.customerDetailsConfirmed === true || before?.merchantConfirmed === true;
+    const detailsConfirmedAfter = after.customerDetailsConfirmed === true || after.merchantConfirmed === true;
+
+    let type = "";
+    let title = "";
+    let body = "";
+    const orderCode = readString(after, "orderCode", "orderNumber", "code") || event.params.orderId;
+    const orderLabel = orderCode.startsWith("#") ? orderCode : "#" + orderCode;
+
+    if (!before) {
+      type = "ORDER_CREATED";
+      title = "تم استلام طلب التوصيل";
+      body = `تم تسجيل طلب التوصيل ${orderLabel} بنجاح، وجارٍ البحث عن كابتن.`;
+    } else if (afterStatus !== beforeStatus) {
+      switch (afterStatus) {
+      case "accepted":
+      case "assigned":
+        type = "ORDER_CAPTAIN_ACCEPTED";
+        title = "الكابتن قبل طلبك";
+        body = `قبل أحد الكباتن طلب التوصيل ${orderLabel} وسيبدأ متابعة الاستلام.`;
+        break;
+      case "arrived_at_merchant":
+      case "captain_arrived":
+        type = "CAPTAIN_ARRIVED";
+        title = "الكابتن وصل إلى المطعم";
+        body = `وصل الكابتن لاستلام الطلب ${orderLabel}.`;
+        break;
+      case "picked_up":
+      case "pickedup":
+        type = "ORDER_PICKED_UP";
+        title = "تم استلام الطلب من المطعم";
+        body = `استلم الكابتن الطلب ${orderLabel} وهو في طريقه للتوصيل.`;
+        break;
+      case "awaiting_merchant_confirmation":
+      case "awaiting_confirmation":
+        type = "RECEIPT_SUBMITTED";
+        title = "تم إرسال إيصال وبيانات الطلب";
+        body = `أرسل الكابتن إيصال وبيانات العميل للطلب ${orderLabel}. يرجى مراجعتها داخل التطبيق.`;
+        break;
+      case "merchant_confirmed":
+      case "confirmed":
+      case "out_for_delivery":
+      case "en_route":
+      case "delivering":
+        type = "ORDER_DETAILS_CONFIRMED";
+        title = "تم تأكيد بيانات الطلب";
+        body = `تم تأكيد بيانات الطلب ${orderLabel}.`;
+        break;
+      case "merchant_rejected":
+        type = "ORDER_DETAILS_REJECTED";
+        title = "الطلب يحتاج إلى مراجعة";
+        body = `تم رفض بيانات الطلب ${orderLabel}. افتح التطبيق لمراجعة السبب.`;
+        break;
+      case "delivered":
+      case "completed":
+      case "done":
+        type = "ORDER_DELIVERED";
+        title = "تم توصيل الطلب";
+        body = `تم إكمال توصيل الطلب ${orderLabel} بنجاح.`;
+        break;
+      case "cancelled":
+      case "canceled":
+      case "rejected":
+        type = "ORDER_CANCELLED";
+        title = "تم إلغاء الطلب";
+        body = `تم إلغاء طلب التوصيل ${orderLabel}.`;
+        break;
+      default:
+        break;
+      }
+    } else if (receiptAfter && receiptAfter !== receiptBefore) {
+      type = "RECEIPT_SUBMITTED";
+      title = "تم إرسال إيصال وبيانات الطلب";
+      body = `أرسل الكابتن إيصالاً جديداً للطلب ${orderLabel}. يرجى مراجعته داخل التطبيق.`;
+    } else if (!detailsConfirmedBefore && detailsConfirmedAfter) {
+      type = "ORDER_DETAILS_CONFIRMED";
+      title = "تم تأكيد بيانات الطلب";
+      body = `تم تأكيد بيانات الطلب ${orderLabel}.`;
+    }
+    if (!type) return;
+
+    const db = getFirestore();
+    const eventKey = createHash("sha256")
+      .update(`merchant_order:${event.id}:${event.params.orderId}:${type}`, "utf8")
+      .digest("hex");
+    const deliveryRef = db.collection("merchant_notification_delivery").doc(eventKey);
+    const merchantRef = db.collection("merchants").doc(merchantId);
+    const [deliverySnap, merchantSnap] = await Promise.all([deliveryRef.get(), merchantRef.get()]);
+    if (deliverySnap.exists && deliverySnap.get("status") === "sent") return;
+    if (!merchantSnap.exists) {
+      logger.warn("Skipping merchant order push: merchant document missing", {merchantId, orderId: event.params.orderId});
+      return;
+    }
+    const token = readString(merchantSnap.data() ?? {}, "fcmToken", "pushToken").trim();
+    if (!token) {
+      await deliveryRef.set({
+        eventKey, merchantId, orderId: event.params.orderId, type,
+        status: "skipped_no_token", createdAt: FieldValue.serverTimestamp(),
+      }, {merge: true});
+      return;
+    }
+    await deliveryRef.set({
+      eventKey, merchantId, orderId: event.params.orderId, type,
+      status: "pending", updatedAt: FieldValue.serverTimestamp(),
+    }, {merge: true});
+
+    try {
+      await getMessaging().send({
+        token,
+        notification: {title, body},
+        data: {
+          type,
+          eventId: eventKey,
+          dedupeKey: eventKey,
+          orderId: event.params.orderId,
+          merchantId,
+          title,
+          body,
+        },
+        android: {
+          priority: "high",
+          notification: {channelId: "merchant_orders_channel", sound: "default"},
+        },
+      });
+      await deliveryRef.set({
+        status: "sent",
+        sentAt: FieldValue.serverTimestamp(),
+      }, {merge: true});
+    } catch (error) {
+      const code = error && typeof error === "object" && "code" in error
+        ? String((error as {code?: unknown}).code ?? "")
+        : "";
+      if (code === "messaging/registration-token-not-registered" ||
+          code === "messaging/invalid-registration-token") {
+        await merchantRef.update({
+          fcmToken: FieldValue.delete(),
+          fcmTokenInvalidAt: FieldValue.serverTimestamp(),
+        });
+        await deliveryRef.set({
+          status: "invalid_token",
+          errorCode: code,
+          failedAt: FieldValue.serverTimestamp(),
+        }, {merge: true});
+        return;
+      }
+      logger.error("Merchant order push failed; trigger will retry", {
+        merchantId, orderId: event.params.orderId, type, error: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
+    }
+  }
+);
+
+
+/**
+ * Sends one reminder three days before a merchant subscription ends.
+ * The deterministic delivery ledger prevents repeat reminders on later daily runs.
+ */
+export const notifyMerchantsSubscriptionExpiringSoon = onSchedule(
+  {schedule: "0 9 * * *", timeZone: "Africa/Cairo", region: "us-central1", retryCount: 2},
+  async () => {
+    const now = Date.now();
+    const reminderWindowEnd = now + 3 * 24 * 60 * 60 * 1000;
+    const subscriptions = await getFirestore()
+      .collection("subscriptions")
+      .where("endDateMs", ">", now)
+      .where("endDateMs", "<=", reminderWindowEnd)
+      .limit(500)
+      .get();
+
+    for (const subscriptionDoc of subscriptions.docs) {
+      const merchantId = readString(subscriptionDoc.data(), "merchantId") || subscriptionDoc.id;
+      if (!merchantId) continue;
+      const merchantRef = getFirestore().collection("merchants").doc(merchantId);
+      const merchantSnap = await merchantRef.get();
+      if (!merchantSnap.exists) continue;
+      const merchant = merchantSnap.data() ?? {};
+      const status = readString(subscriptionDoc.data(), "status", "subscriptionStatus").toLowerCase();
+      if (status && !["active", "approved"].includes(status)) continue;
+
+      const endDateMs = readNumber(subscriptionDoc.data(), "endDateMs") ?? 0;
+      const reminderId = `subscription_expiring_${merchantId}_${endDateMs}`;
+      const deliveryRef = getFirestore().collection("merchant_notification_delivery")
+        .doc(createHash("sha256").update(reminderId, "utf8").digest("hex"));
+      const deliverySnap = await deliveryRef.get();
+      if (deliverySnap.exists && deliverySnap.get("status") === "sent") continue;
+
+      const token = readString(merchant, "fcmToken", "pushToken").trim();
+      if (!token) {
+        await deliveryRef.set({
+          merchantId, type: "SUBSCRIPTION_EXPIRING_SOON",
+          status: "skipped_no_token", createdAt: FieldValue.serverTimestamp(),
+        }, {merge: true});
+        continue;
+      }
+
+      const title = "تنبيه: اشتراكك على وشك الانتهاء";
+      const endDate = readString(subscriptionDoc.data(), "endDate", "subscriptionEndDate") ||
+        new Date(endDateMs).toLocaleDateString("en-CA", {timeZone: "Africa/Cairo"});
+      const body = `تنتهي باقتك الحالية في ${endDate}. جدّد الاشتراك لتجنب توقف استقبال الطلبات.`;
+      await deliveryRef.set({
+        merchantId, type: "SUBSCRIPTION_EXPIRING_SOON",
+        status: "pending", updatedAt: FieldValue.serverTimestamp(),
+      }, {merge: true});
+      try {
+        await getMessaging().send({
+          token,
+          notification: {title, body},
+          data: {
+            type: "SUBSCRIPTION_EXPIRING_SOON",
+            eventId: reminderId,
+            dedupeKey: reminderId,
+            merchantId,
+            title,
+            body,
+          },
+          android: {
+            priority: "high",
+            notification: {channelId: "subscription_sync_channel", sound: "default"},
+          },
+        });
+        await deliveryRef.set({
+          status: "sent", sentAt: FieldValue.serverTimestamp(),
+        }, {merge: true});
+      } catch (error) {
+        const code = error && typeof error === "object" && "code" in error
+          ? String((error as {code?: unknown}).code ?? "")
+          : "";
+        if (code === "messaging/registration-token-not-registered" ||
+            code === "messaging/invalid-registration-token") {
+          await merchantRef.update({fcmToken: FieldValue.delete()});
+          await deliveryRef.set({status: "invalid_token", errorCode: code}, {merge: true});
+          continue;
+        }
+        logger.error("Subscription expiry reminder failed", {
+          merchantId, error: error instanceof Error ? error.message : String(error),
+        });
+        throw error;
+      }
+    }
+  }
+);
+
 async function allowCaptainDispatchRetry(captainId: string): Promise<boolean> {
   const ref = getFirestore().collection("dispatch_retry_cooldowns").doc(captainId);
   const nowMs = Date.now();

@@ -155,7 +155,13 @@ export interface MerchantSubscriptionFcmPayload {
   eventType:
     | "subscription_approved"
     | "subscription_rejected"
-    | "subscription_resubmission_requested";
+    | "subscription_resubmission_requested"
+    | "subscription_suspended"
+    | "subscription_reactivated"
+    | "subscription_cancelled"
+    | "subscription_expired"
+    | "subscription_renewed"
+    | "subscription_pending";
   title: string;
   body: string;
   planId?: string;
