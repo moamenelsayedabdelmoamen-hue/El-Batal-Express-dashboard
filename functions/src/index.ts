@@ -171,6 +171,88 @@ export const snapshotCaptainDailyWalletBalances = onSchedule(
 );
 
 
+/**
+ * Archive the previous Cairo calendar month for every captain.
+ *
+ * Monthly wallet documents are the durable archive: their earning ledger entries
+ * remain in captains/{captainId}/transactions and retain their original monthKey.
+ * Closing is idempotent and deliberately does not reset legacy walletBalance.
+ */
+export const closePreviousMonthCaptainWallets = onSchedule(
+  {
+    schedule: "5 0 1 * *",
+    timeZone: "Africa/Cairo",
+    region: "us-central1",
+    retryCount: 3,
+  },
+  async () => {
+    const db = getFirestore();
+    const currentMonthKey = getCairoTimeContext(Date.now()).monthKey;
+    const [yearText, monthText] = currentMonthKey.split("-");
+    const currentYear = Number(yearText);
+    const currentMonth = Number(monthText);
+    if (
+      !Number.isInteger(currentYear) ||
+      !Number.isInteger(currentMonth) ||
+      currentMonth < 1 ||
+      currentMonth > 12
+    ) {
+      throw new Error("Invalid Cairo month key; monthly wallet archive was not run.");
+    }
+    const previousMonthDate = new Date(Date.UTC(currentYear, currentMonth - 2, 1));
+    const previousMonthKey = [
+      previousMonthDate.getUTCFullYear(),
+      String(previousMonthDate.getUTCMonth() + 1).padStart(2, "0"),
+    ].join("-");
+
+    const monthlyWallets = await db
+      .collectionGroup("monthly_wallets")
+      .where("monthKey", "==", previousMonthKey)
+      .get();
+
+    let closed = 0;
+    let alreadyClosed = 0;
+    for (let offset = 0; offset < monthlyWallets.docs.length; offset += 450) {
+      const batch = db.batch();
+      const chunk = monthlyWallets.docs.slice(offset, offset + 450);
+      let writesInBatch = 0;
+      for (const walletDoc of chunk) {
+        const wallet = walletDoc.data();
+        if (wallet.status === "closed") {
+          alreadyClosed += 1;
+          continue;
+        }
+        const totalEarnings = Number(wallet.totalEarnings ?? 0);
+        const deliveredOrdersCount = Number(wallet.deliveredOrdersCount ?? 0);
+        batch.set(walletDoc.ref, {
+          status: "closed",
+          closedAt: FieldValue.serverTimestamp(),
+          archivedAt: FieldValue.serverTimestamp(),
+          archiveVersion: 1,
+          archivedTotalEarnings: Number.isFinite(totalEarnings) ? totalEarnings : 0,
+          archivedDeliveredOrdersCount: Number.isFinite(deliveredOrdersCount)
+            ? deliveredOrdersCount
+            : 0,
+          updatedAt: FieldValue.serverTimestamp(),
+        }, {merge: true});
+        writesInBatch += 1;
+      }
+      if (writesInBatch > 0) {
+        await batch.commit();
+        closed += writesInBatch;
+      }
+    }
+
+    logger.info("Previous Cairo month captain wallets archived.", {
+      monthKey: previousMonthKey,
+      matchedWallets: monthlyWallets.size,
+      closed,
+      alreadyClosed,
+    });
+  }
+);
+
+
 const dbAdapter = createAdminDatabaseAdapter(getFirestore());
 const service = new OrderServerService(
   dbAdapter,
@@ -3081,12 +3163,27 @@ export const onOrderDeletedReverseCaptainWallet = onDocumentDeleted(
       // cannot apply the reversal twice.
       if (monthlyWalletRef && monthlyWalletSnapshot?.exists) {
         const monthly = monthlyWalletSnapshot.data() ?? {};
-        transaction.update(monthlyWalletRef, {
+        const monthlyUpdate: Record<string, unknown> = {
           totalEarnings: Math.max(0, (Number(monthly.totalEarnings) || 0) - amount),
           deliveredOrdersCount: Math.max(0, (Number(monthly.deliveredOrdersCount) || 0) - 1),
           updatedAt: FieldValue.serverTimestamp(),
           lastCorrectionAt: FieldValue.serverTimestamp(),
-        });
+        };
+        // Keep the persisted archive snapshot aligned when a deleted order is
+        // reversed after month close; the original month remains the correction target.
+        if (typeof monthly.archivedTotalEarnings === "number") {
+          monthlyUpdate.archivedTotalEarnings = Math.max(
+            0,
+            monthly.archivedTotalEarnings - amount
+          );
+        }
+        if (typeof monthly.archivedDeliveredOrdersCount === "number") {
+          monthlyUpdate.archivedDeliveredOrdersCount = Math.max(
+            0,
+            monthly.archivedDeliveredOrdersCount - 1
+          );
+        }
+        transaction.update(monthlyWalletRef, monthlyUpdate);
       }
 
       transaction.delete(ledgerRef);
