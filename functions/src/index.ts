@@ -1184,7 +1184,7 @@ export const sendMerchantPushNotification = onCall(
           },
           android: {
             priority: "high" as const,
-            notification: {sound: "default", ...(imageUrl ? {imageUrl} : {})},
+            notification: {sound: "default", clickAction: "OPEN_MERCHANT_INBOX", ...(imageUrl ? {imageUrl} : {})},
           },
         }));
         const batchResponse = await messaging.sendEach(messages);
