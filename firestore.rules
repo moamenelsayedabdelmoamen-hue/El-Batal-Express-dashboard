@@ -68,6 +68,13 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/merchants/$(request.auth.uid)).data.accountType == 'merchant';
     }
 
+    // Private subscription and billing records are available only after Firebase email verification.
+    function isVerifiedMerchantAccount() {
+      return isMerchantAccount()
+        && 'email_verified' in request.auth.token
+        && request.auth.token.email_verified == true;
+    }
+
     // Reads the field once: callers check ~25 fields per captain write, and repeating
     // data[key] four times per field exceeded Firestore's 1000-expression limit.
     function isOptionalBoundedString(data, key, maxLen) {
@@ -560,7 +567,8 @@ service cloud.firestore {
           'captainId', 'captainUid', 'driverId', 'assignedCaptainId',
           'offeredCaptainId', 'eligibleCaptainIds', 'excludedCaptainIds',
           'timedOutCaptainIds', 'dispatchHistory', 'dispatchStatus', 'assignedAt', 'acceptedAt',
-          'deliveredAt', 'completedAt', 'captainEarning', 'captainEarnings',
+          'deliveredAt', 'completedAt', 'capacityReleased', 'capacityReleasedAt',
+          'captainEarning', 'captainEarnings',
           'platformCommission', 'walletCredited', 'settlementStatus', 'paymentStatus',
           'status', 'orderStatus', 'status_ar', 'customerDetailsConfirmed',
           'customerDetailsRejected', 'merchantConfirmed', 'confirmedAt',
@@ -574,7 +582,7 @@ service cloud.firestore {
 
     // Subscription records are read by their owner; only Admin SDK/Server can mutate them.
     match /subscriptions/{subscriptionId} {
-      allow get, list: if isAdmin() || (isMerchantAccount() && (
+      allow get, list: if isAdmin() || (isVerifiedMerchantAccount() && (
         subscriptionId == request.auth.uid ||
         ('merchantId' in existing() && existing().merchantId == request.auth.uid)
       ));
@@ -583,7 +591,7 @@ service cloud.firestore {
 
     // Historical archived subscription periods: read-only for owning merchant and admins; server-written only.
     match /subscription_history/{historyId} {
-      allow get, list: if isAdmin() || (isMerchantAccount() && (
+      allow get, list: if isAdmin() || (isVerifiedMerchantAccount() && (
         'merchantId' in existing() && existing().merchantId == request.auth.uid
       ));
       allow create, update, delete: if false;
@@ -602,7 +610,7 @@ service cloud.firestore {
 
     // Central financial ledger: readable by admin and owning merchant only; strictly server-written.
     match /payments/{paymentId} {
-      allow get, list: if isAdmin() || (isMerchantAccount() && (
+      allow get, list: if isAdmin() || (isVerifiedMerchantAccount() && (
         'merchantId' in existing() && existing().merchantId == request.auth.uid
       ));
       allow create, update, delete: if false;
@@ -630,7 +638,7 @@ service cloud.firestore {
     // Subscription requests are created/updated only by authenticated callable Cloud Functions.
     match /manual_subscription_requests/{requestId} {
       allow get, list: if isAdmin() || (
-        isMerchantAccount() &&
+        isVerifiedMerchantAccount() &&
         ('merchantId' in existing() && existing().merchantId == request.auth.uid)
       );
       allow create, update, delete: if false;
