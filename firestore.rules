@@ -654,6 +654,18 @@ service cloud.firestore {
       }
     }
 
+    // Admin-only permanent audit trail for merchant push notifications.
+    // Recipient delivery details are isolated in a subcollection to keep log documents small.
+    match /merchant_notification_logs/{notificationId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+
+      match /recipients/{recipientId} {
+        allow get, list: if isAdmin();
+        allow create, update, delete: if false;
+      }
+    }
+
     match /operation_logs/{logId} {
       allow read: if isAdmin();
       allow write: if false;

@@ -351,6 +351,14 @@ service firebase.storage {
       allow delete: if isCaptainNotificationAdmin();
     }
 
+    // Admin-uploaded images used in merchant push notifications.
+    // Tokenized download URLs are sent through FCM and rendered in the merchant inbox.
+    match /merchant_notifications/{allFiles=**} {
+      allow read: if isCaptainNotificationAdmin();
+      allow create, update: if isCaptainNotificationAdmin() && isValidImageUploadForNotification();
+      allow delete: if isCaptainNotificationAdmin();
+    }
+
     // Admin profile avatars: each verified active admin manages only their own avatar.
     match /admins/{adminId}/profile/{fileName} {
       allow read: if isAdmin() && request.auth.uid == adminId

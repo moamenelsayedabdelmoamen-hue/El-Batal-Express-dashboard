@@ -84,6 +84,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       title: 'التجار والاشتراكات',
       items: [
         { to: '/merchants', label: 'التجار', icon: UtensilsCrossed },
+        { to: '/merchant-notifications', label: 'إشعارات التجار', icon: BellRing },
         { to: '/packages', label: 'الباقات', icon: Package },
         {
           to: '/subscription-requests',

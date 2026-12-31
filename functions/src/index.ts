@@ -1039,6 +1039,230 @@ export const sendCaptainPushNotification = onCall(
   }
 );
 
+
+export const sendMerchantPushNotification = onCall(
+  {region: "us-central1", timeoutSeconds: 120},
+  async (request) => {
+    try {
+      await requireAdminUid(
+        request.auth?.uid,
+        (request.auth?.token ?? {}) as Record<string, unknown>
+      );
+
+      const payload = (request.data ?? {}) as Record<string, unknown>;
+      const audience = readString(payload, "audience").trim().toLowerCase();
+      const title = readString(payload, "title").trim();
+      const body = readString(payload, "body").trim();
+      const merchantId = readString(payload, "merchantId").trim();
+      const imageUrl = readString(payload, "imageUrl").trim();
+
+      if (imageUrl) {
+        if (imageUrl.length > 2048) {
+          throw new HttpsError("invalid-argument", "رابط صورة الإشعار غير صالح.");
+        }
+        try {
+          const parsedImageUrl = new URL(imageUrl);
+          const bucketName = getStorage().bucket().name;
+          const decodedPath = decodeURIComponent(parsedImageUrl.pathname);
+          if (
+            parsedImageUrl.hostname !== "firebasestorage.googleapis.com" ||
+            !decodedPath.startsWith(`/v0/b/${bucketName}/o/merchant_notifications/`) ||
+            !parsedImageUrl.searchParams.has("token")
+          ) {
+            throw new Error("Untrusted notification image URL");
+          }
+        } catch {
+          throw new HttpsError("invalid-argument", "يجب اختيار صورة مرفوعة إلى مساحة صور إشعارات البطل إكسبريس.");
+        }
+      }
+
+      if (!["all", "single"].includes(audience)) {
+        throw new HttpsError("invalid-argument", "نوع المستلمين غير صحيح.");
+      }
+      if (title.length < 2 || title.length > 80) {
+        throw new HttpsError("invalid-argument", "عنوان الإشعار يجب أن يكون بين حرفين و80 حرفاً.");
+      }
+      if (body.length < 2 || body.length > 500) {
+        throw new HttpsError("invalid-argument", "نص الإشعار يجب أن يكون بين حرفين و500 حرف.");
+      }
+      if (audience === "single" && (!merchantId || merchantId.includes("/") || merchantId.length > 128)) {
+        throw new HttpsError("invalid-argument", "يرجى اختيار تاجر صحيح.");
+      }
+
+      const db = getFirestore();
+      const merchantCollection = db.collection("merchants");
+      const merchantDocs = audience === "single"
+        ? [await merchantCollection.doc(merchantId).get()]
+        : (await merchantCollection.get()).docs;
+
+      const eligible = merchantDocs.filter((doc) => {
+        if (!doc.exists) return false;
+        const data = (doc.data() ?? {}) as Record<string, unknown>;
+        if (readString(data, "accountType").trim().toLowerCase() !== "merchant") return false;
+        const status = readString(data, "status", "accountStatus").trim().toLowerCase();
+        if (["suspended", "disabled", "blocked", "rejected", "inactive"].includes(status)) return false;
+        return true;
+      });
+
+      const recipients = eligible
+        .map((doc) => {
+          const data = (doc.data() ?? {}) as Record<string, unknown>;
+          return {
+            merchantId: doc.id,
+            token: readString(data, "fcmToken", "pushToken").trim(),
+          };
+        })
+        .filter((recipient) => recipient.token.length > 0);
+
+      const skippedNoTokenCount = eligible.length - recipients.length;
+      if (eligible.length === 0) {
+        throw new HttpsError(
+          "failed-precondition",
+          "لا يوجد تجار صالحون ضمن الاختيار الحالي."
+        );
+      }
+
+      // One stable ID is shared by the audit log, every merchant inbox item,
+      // and the FCM data payload. Inbox delivery does not depend on an FCM token.
+      const notificationRef = db.collection("merchant_notification_logs").doc();
+      let inboxRecipientCount = 0;
+      for (let offset = 0; offset < eligible.length; offset += 450) {
+        const batch = db.batch();
+        const chunk = eligible.slice(offset, offset + 450);
+        for (const merchantDoc of chunk) {
+          batch.create(merchantDoc.ref.collection("notifications").doc(notificationRef.id), {
+            notificationId: notificationRef.id,
+            title,
+            body,
+            imageUrl: imageUrl || null,
+            hasImage: Boolean(imageUrl),
+            audience,
+            sentBy: request.auth?.uid ?? null,
+            sentAt: FieldValue.serverTimestamp(),
+            isRead: false,
+            readAt: null,
+          });
+          inboxRecipientCount += 1;
+        }
+        await batch.commit();
+      }
+      let successCount = 0;
+      let failureCount = 0;
+      const recipientIds = new Set(recipients.map((recipient) => recipient.merchantId));
+      const deliveryResults: Array<{
+        merchantId: string;
+        merchantName: string;
+        status: "sent" | "failed" | "skipped_no_token";
+        errorCode: string | null;
+      }> = eligible
+        .filter((merchantDoc) => !recipientIds.has(merchantDoc.id))
+        .map((merchantDoc) => {
+          const data = (merchantDoc.data() ?? {}) as Record<string, unknown>;
+          return {
+            merchantId: merchantDoc.id,
+            merchantName: readString(data, "restaurantName", "businessName", "merchantName", "name", "fullName", "displayName") || "تاجر بدون اسم",
+            status: "skipped_no_token",
+            errorCode: "missing_fcm_token",
+          };
+        });
+      const messaging = getMessaging();
+
+      // FCM accepts at most 500 messages per sendEach call. Keep per-merchant
+      // outcomes (never tokens) so administrators can inspect delivery history.
+      for (let offset = 0; offset < recipients.length; offset += 500) {
+        const chunk = recipients.slice(offset, offset + 500);
+        const messages = chunk.map((recipient) => ({
+          token: recipient.token,
+          notification: {title, body, ...(imageUrl ? {imageUrl} : {})},
+          data: {
+            type: "admin_notification",
+            notificationId: notificationRef.id,
+            title,
+            body,
+            ...(imageUrl ? {imageUrl} : {}),
+            sentAt: String(Date.now()),
+          },
+          android: {
+            priority: "high" as const,
+            notification: {sound: "default", clickAction: "OPEN_MERCHANT_INBOX", ...(imageUrl ? {imageUrl} : {})},
+          },
+        }));
+        const batchResponse = await messaging.sendEach(messages);
+        successCount += batchResponse.successCount;
+        failureCount += batchResponse.failureCount;
+        batchResponse.responses.forEach((sendResponse, index) => {
+          const recipient = chunk[index];
+          const merchantData = eligible.find((doc) => doc.id === recipient.merchantId)?.data() ?? {};
+          deliveryResults.push({
+            merchantId: recipient.merchantId,
+            merchantName: readString(merchantData as Record<string, unknown>, "restaurantName", "businessName", "merchantName", "name", "fullName", "displayName") || "تاجر بدون اسم",
+            status: sendResponse.success ? "sent" : "failed",
+            errorCode: sendResponse.success ? null : (sendResponse.error?.code ?? "unknown"),
+          });
+        });
+      }
+
+      await notificationRef.set({
+        title,
+        body,
+        imageUrl: imageUrl || null,
+        hasImage: Boolean(imageUrl),
+        audience,
+        merchantId: audience === "single" ? merchantId : null,
+        eligibleMerchantCount: eligible.length,
+        recipientCount: recipients.length,
+        inboxRecipientCount,
+        skippedNoTokenCount,
+        successCount,
+        failureCount,
+        sentBy: request.auth?.uid ?? null,
+        createdAt: FieldValue.serverTimestamp(),
+        status: failureCount === 0 && skippedNoTokenCount === 0 ? "sent" : successCount > 0 ? "partially_sent" : "inbox_saved_push_failed",
+      });
+
+      // Keep delivery details in a subcollection to avoid the Firestore 1 MiB
+      // document limit when an announcement targets many merchants.
+      for (let offset = 0; offset < deliveryResults.length; offset += 450) {
+        const batch = db.batch();
+        const chunk = deliveryResults.slice(offset, offset + 450);
+        for (const delivery of chunk) {
+          batch.set(notificationRef.collection("recipients").doc(delivery.merchantId), {
+            ...delivery,
+            recordedAt: FieldValue.serverTimestamp(),
+          });
+        }
+        await batch.commit();
+      }
+
+      logger.info("Merchant push notification processed", {
+        notificationId: notificationRef.id,
+        audience,
+        recipientCount: recipients.length,
+        successCount,
+        failureCount,
+        skippedNoTokenCount,
+      });
+
+      return {
+        success: inboxRecipientCount > 0,
+        notificationId: notificationRef.id,
+        recipientCount: recipients.length,
+        inboxRecipientCount,
+        successCount,
+        failureCount,
+        skippedNoTokenCount,
+      };
+    } catch (err) {
+      if (err instanceof HttpsError) throw err;
+      logger.error("Merchant push notification failed", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      throw new HttpsError("internal", "تعذر إرسال الإشعارات حالياً. يرجى المحاولة مرة أخرى.");
+    }
+  }
+);
+
+
 function requireOrderId(raw: unknown): string {
   if (typeof raw !== "string") {
     throw new HttpsError("invalid-argument", "معرف الطلب مطلوب.");

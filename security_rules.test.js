@@ -731,6 +731,11 @@ describe('El-Batal Express Real Firebase Emulator Security Audit (Firestore + St
       setDoc(doc(merch1Db, 'merchants', 'merchant_1', 'notifications', 'forged'), { title: 'fake' })
     );
 
+    // 7b. Merchant notification audit logs are admin-readable and never client-writable.
+    await assertSucceeds(getDoc(doc(adminDb, 'merchant_notification_logs', 'admin_audit_probe')));
+    await assertFails(getDoc(doc(merch1Db, 'merchant_notification_logs', 'admin_audit_probe')));
+    await assertFails(setDoc(doc(adminDb, 'merchant_notification_logs', 'forged'), { title: 'fake' }));
+
     // 8. Storage: subscription_receipts/{merchantId} private to owning merchant & admin
     await assertSucceeds(
       uploadBytes(ref(merch1Storage, 'subscription_receipts/merchant_1/r1.jpg'), SAMPLE_JPEG_BYTES, {
@@ -742,6 +747,22 @@ describe('El-Batal Express Real Firebase Emulator Security Audit (Firestore + St
     await assertFails(getBytes(ref(merch2Storage, 'subscription_receipts/merchant_1/r1.jpg')));
     await assertFails(
       uploadBytes(ref(merch2Storage, 'subscription_receipts/merchant_1/hack.jpg'), SAMPLE_JPEG_BYTES, {
+        contentType: 'image/jpeg',
+      })
+    );
+
+    // 9. Merchant notification images are admin-upload-only.
+    const notificationAdminStorage = testEnv.authenticatedContext('notification_admin', {
+      email: 'admin@elbatalexpress.com',
+      email_verified: true,
+    }).storage(BUCKET_URL);
+    await assertSucceeds(
+      uploadBytes(ref(notificationAdminStorage, 'merchant_notifications/admin-image.jpg'), SAMPLE_JPEG_BYTES, {
+        contentType: 'image/jpeg',
+      })
+    );
+    await assertFails(
+      uploadBytes(ref(merch1Storage, 'merchant_notifications/merchant-image.jpg'), SAMPLE_JPEG_BYTES, {
         contentType: 'image/jpeg',
       })
     );
