@@ -454,6 +454,10 @@ describe('El-Batal Express Real Firebase Emulator Security Audit (Firestore + St
     await assertFails(updateDoc(doc(cap1Db, 'captains', 'captain_1'), { rating: 5.0, totalOrdersCount: 500 }));
     await assertFails(updateDoc(doc(cap1Db, 'captains', 'captain_1'), { activeMerchantId: 'merchant_2' }));
 
+    // Merchants cannot forge server-managed order capacity release metadata.
+    await assertFails(updateDoc(doc(merch1Db, 'orders', 'order_picked_up_c1'), { capacityReleased: true }));
+    await assertFails(updateDoc(doc(merch1Db, 'orders', 'order_picked_up_c1'), { capacityReleasedAt: new Date() }));
+
     // Captain 1 CANNOT write to financial subcollections (daily_wallets / transactions / subscriptions)
     await assertFails(
       setDoc(doc(cap1Db, 'captains', 'captain_1', 'daily_wallets', '2026-11-10'), {
@@ -595,8 +599,9 @@ describe('El-Batal Express Real Firebase Emulator Security Audit (Firestore + St
 
   test('7. Manual Vodafone Cash subscriptions: merchant isolation, no self-approval/paid tampering, settings locked, private receipts', async () => {
     const anonDb = testEnv.unauthenticatedContext().firestore();
-    const merch1Db = testEnv.authenticatedContext('merchant_1').firestore();
-    const merch2Db = testEnv.authenticatedContext('merchant_2').firestore();
+    const merch1Db = testEnv.authenticatedContext('merchant_1', { email_verified: true }).firestore();
+    const merch2Db = testEnv.authenticatedContext('merchant_2', { email_verified: true }).firestore();
+    const unverifiedMerch1Db = testEnv.authenticatedContext('merchant_1', { email_verified: false }).firestore();
     const adminDb = testEnv.authenticatedContext('admin_1', { email_verified: true }).firestore();
     const merch1Storage = testEnv.authenticatedContext('merchant_1').storage(BUCKET_URL);
     const merch2Storage = testEnv.authenticatedContext('merchant_2').storage(BUCKET_URL);
@@ -630,6 +635,25 @@ describe('El-Batal Express Real Firebase Emulator Security Audit (Firestore + St
         status: 'pending_review',
         paymentStatus: 'pending_verification',
         receiptImagePath: 'subscription_receipts/merchant_1/r1.jpg',
+      });
+      await setDoc(doc(db, 'subscriptions', 'merchant_1'), {
+        merchantId: 'merchant_1',
+        status: 'active',
+        isActive: true,
+      });
+      await setDoc(doc(db, 'subscriptions', 'merchant_2'), {
+        merchantId: 'merchant_2',
+        status: 'active',
+        isActive: true,
+      });
+      await setDoc(doc(db, 'subscription_history', 'history_m1'), {
+        merchantId: 'merchant_1',
+        status: 'expired',
+      });
+      await setDoc(doc(db, 'payments', 'payment_m1'), {
+        merchantId: 'merchant_1',
+        status: 'paid',
+        amount: 800,
       });
       await setDoc(doc(db, 'merchants', 'merchant_1', 'notifications', 'n1'), {
         type: 'subscription_approved',
@@ -690,6 +714,16 @@ describe('El-Batal Express Real Firebase Emulator Security Audit (Firestore + St
     await assertSucceeds(getDoc(doc(merch1Db, 'manual_subscription_requests', 'req_m1_valid')));
     await assertSucceeds(getDoc(doc(adminDb, 'manual_subscription_requests', 'req_m1_valid')));
     await assertFails(getDoc(doc(merch2Db, 'manual_subscription_requests', 'req_m1_valid')));
+
+    // Private billing records require a verified merchant email and remain owner-scoped.
+    await assertSucceeds(getDoc(doc(merch1Db, 'subscriptions', 'merchant_1')));
+    await assertFails(getDoc(doc(merch2Db, 'subscriptions', 'merchant_1')));
+    await assertSucceeds(getDoc(doc(merch1Db, 'subscription_history', 'history_m1')));
+    await assertSucceeds(getDoc(doc(merch1Db, 'payments', 'payment_m1')));
+    await assertFails(getDoc(doc(unverifiedMerch1Db, 'subscriptions', 'merchant_1')));
+    await assertFails(getDoc(doc(unverifiedMerch1Db, 'subscription_history', 'history_m1')));
+    await assertFails(getDoc(doc(unverifiedMerch1Db, 'payments', 'payment_m1')));
+    await assertFails(getDoc(doc(unverifiedMerch1Db, 'manual_subscription_requests', 'req_m1_valid')));
 
     // 5. Receipt resubmission also uses the callable; direct client updates are denied.
     await assertFails(
