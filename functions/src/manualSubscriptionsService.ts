@@ -2286,6 +2286,7 @@ export class ManualSubscriptionsServerService {
           merchantId: readString(prev, "merchantId") || merchantId,
           status: readString(prev, "status") || "active",
           maxCaptains: readNumber(prev, "maxCaptains") ?? 0,
+          planName: readString(prev, "planName"),
           startDate: readString(prev, "startDate"),
           endDate: readString(prev, "endDate"),
           subscriptionVersion: readNumber(prev, "subscriptionVersion") ?? 1,
@@ -2514,6 +2515,7 @@ export class ManualSubscriptionsServerService {
           operation,
           status: nextStatus,
           maxCaptains,
+          planName,
           startDate,
           endDate,
           subscriptionVersion: version,
@@ -2529,7 +2531,7 @@ export class ManualSubscriptionsServerService {
         createdAt: sentinels.serverTimestamp(),
       });
       return {
-        success: true, alreadyApplied: false, merchantId, status: nextStatus, maxCaptains, startDate, endDate,
+        success: true, alreadyApplied: false, merchantId, status: nextStatus, maxCaptains, planName, startDate, endDate,
         subscriptionVersion: version,
         message: operation === "renew" ?
           "تم تجديد الاشتراك ومزامنة بيانات التاجر بنجاح." :
