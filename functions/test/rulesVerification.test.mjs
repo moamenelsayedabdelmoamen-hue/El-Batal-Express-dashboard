@@ -74,11 +74,15 @@ describe("Static Security & Architecture Invariants (Rules + Server-Only + Paymo
       firestoreRules,
       /match\s+\/subscriptions\/\{subscriptionId\}\s*\{[\s\S]*?allow create, update, delete:\s*if false;/
     );
+    assert.match(
+      firestoreRules,
+      /function\s+isVerifiedMerchantAccount\(\)\s*\{[\s\S]*?request\.auth\.token\.email_verified == true;/
+    );
     const historyRules = firestoreRules.match(
       /match\s+\/subscription_history\/\{historyId\}\s*\{([\s\S]*?)\n    \}/
     )?.[1] || "";
     assert.match(historyRules, /allow get, list:\s*if isAdmin\(\) \|\|/);
-    assert.match(historyRules, /isMerchantAccount\(\)/);
+    assert.match(historyRules, /isVerifiedMerchantAccount\(\)/);
     assert.match(historyRules, /existing\(\)\.merchantId == request\.auth\.uid/);
     assert.match(historyRules, /allow create, update, delete:\s*if false;/);
 
