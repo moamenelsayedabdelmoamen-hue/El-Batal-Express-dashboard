@@ -52,7 +52,13 @@ service firebase.storage {
           'moamen.elsayed.abdelmoamen@gmail.com',
           'Moamen.elsayed.abdelmoamen@gmail.com',
           'admin@elbatalexpress.com'
-        ];
+        ]
+        // Preserve the email allowlist bootstrap path when no admin document exists,
+        // but never let an existing suspended/disabled admin keep Storage privileges.
+        && (
+          !firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid)) ||
+          isActiveAdminDocument()
+        );
     }
 
     // Trusted DB-backed merchant account check
