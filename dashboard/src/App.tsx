@@ -30,6 +30,7 @@ const CaptainShiftsPage = React.lazy(() => import('./pages/CaptainShifts').then(
 const CaptainRegistrationsPage = React.lazy(() => import('./pages/CaptainRegistrations').then((module) => ({ default: module.CaptainRegistrationsPage })));
 const WalletPage = React.lazy(() => import('./pages/Wallet').then((module) => ({ default: module.WalletPage })));
 const CaptainNotificationsPage = React.lazy(() => import('./pages/CaptainNotifications').then((module) => ({ default: module.CaptainNotificationsPage })));
+const MerchantNotificationsPage = React.lazy(() => import('./pages/MerchantNotifications').then((module) => ({ default: module.MerchantNotificationsPage })));
 const AIAssistantPage = React.lazy(() => import('./pages/AIAssistant').then((module) => ({ default: module.AIAssistantPage })));
 const ReportsPage = React.lazy(() => import('./pages/Reports').then((module) => ({ default: module.ReportsPage })));
 
@@ -75,6 +76,7 @@ export default function App() {
                     <Route path="/restaurants/:restaurantId/orders" element={<OrdersPage />} />
                     <Route path="/captains" element={<CaptainsPage />} />
                     <Route path="/captain-notifications" element={<CaptainNotificationsPage />} />
+                    <Route path="/merchant-notifications" element={<MerchantNotificationsPage />} />
                     <Route path="/wallet" element={<WalletPage />} />
                     <Route path="/captain-registrations" element={<CaptainRegistrationsPage />} />
                     <Route path="/orders" element={<OrdersPage />} />
