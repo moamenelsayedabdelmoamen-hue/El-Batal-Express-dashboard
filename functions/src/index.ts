@@ -3050,7 +3050,7 @@ export const onOrderDeletedReverseCaptainWallet = onDocumentDeleted(
         const currentBalance = Number(captain.walletBalance ?? 0);
         const currentOrders = Number(captain.totalOrdersCount ?? 0);
         transaction.update(captainRef, {
-          walletBalance: Math.max(0, (Number.isFinite(currentBalance) ? currentBalance : 0) - amount),
+          walletBalance: (Number.isFinite(currentBalance) ? currentBalance : 0) - amount,
           totalOrdersCount: Math.max(0, (Number.isFinite(currentOrders) ? currentOrders : 0) - 1),
           updatedAt: FieldValue.serverTimestamp(),
         });
@@ -3065,7 +3065,7 @@ export const onOrderDeletedReverseCaptainWallet = onDocumentDeleted(
         };
         for (const field of ["balanceAtClose", "closingBalance"]) {
           if (typeof daily[field] === "number") {
-            dailyUpdate[field] = Math.max(0, (daily[field] as number) - amount);
+            dailyUpdate[field] = (daily[field] as number) - amount;
           }
         }
         transaction.update(dailyWalletRef, dailyUpdate);
