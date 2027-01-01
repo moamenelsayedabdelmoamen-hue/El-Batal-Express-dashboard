@@ -1,5 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { sendPasswordResetEmail } from 'firebase/auth';
+import { auth, isFirebaseConfigured } from '../firebase/config';
 import {
   Bike,
   Search,
@@ -8,7 +10,6 @@ import {
   RefreshCw,
   Trash2,
   Eye,
-  EyeOff,
   X,
   TrendingUp,
   CalendarClock,
@@ -43,15 +44,11 @@ export const CaptainsPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'online' | 'offline' | 'busy'>('all');
 
-  // Track which captain passwords are visible in the table
-  const [visiblePasswords, setVisiblePasswords] = useState<Record<string, boolean>>({});
-
   // Modals state
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [viewingCaptain, setViewingCaptain] = useState<Captain | null>(null);
   const [editingCaptain, setEditingCaptain] = useState<Captain | null>(null);
   const [passwordModalCaptain, setPasswordModalCaptain] = useState<Captain | null>(null);
-  const [newPasswordInput, setNewPasswordInput] = useState('');
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -60,12 +57,18 @@ export const CaptainsPage: React.FC = () => {
   const [activityCaptain, setActivityCaptain] = useState<Captain | null>(null);
   const [activityTab, setActivityTab] = useState<'wallet' | 'orders'>('wallet');
 
+  // New captain provisioning / reset-email flow (adminCreateCaptain)
+  const [newCaptainUid, setNewCaptainUid] = useState<string | null>(null);
+  const [resetEmailCaptain, setResetEmailCaptain] = useState<{id: string; email: string; name: string} | null>(null);
+  const [resetEmailSent, setResetEmailSent] = useState(false);
+  const [resetEmailError, setResetEmailError] = useState(false);
+  const [resetEmailLoading, setResetEmailLoading] = useState(false);
+
   // Add / Edit captain form
   const [formData, setFormData] = useState({
     name: '',
     phone: '',
     email: '',
-    password: '',
     profileImage: '',
     vehicleType: 'دراجة نارية (موتوسيكل)',
     status: 'online' as CaptainStatus,
@@ -104,13 +107,6 @@ export const CaptainsPage: React.FC = () => {
       return matchesSearch && matchesStatus;
     });
   }, [captains, searchQuery, statusFilter]);
-
-  const togglePasswordVisibility = (captainId: string) => {
-    setVisiblePasswords((prev) => ({
-      ...prev,
-      [captainId]: !prev[captainId],
-    }));
-  };
 
   const getCaptainPhotoFallbacks = (captain: Captain): string[] => {
     const candidateIds = Array.from(
@@ -228,35 +224,49 @@ export const CaptainsPage: React.FC = () => {
     }
   };
 
-  const handleOpenPasswordModal = (captain: Captain) => {
+  const handleOpenResetPasswordModal = (captain: Captain) => {
     setPasswordModalCaptain(captain);
-    setNewPasswordInput(captain.password || '');
   };
 
-  const handleSavePassword = async (e: React.FormEvent) => {
+  const handleSendPasswordReset = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!passwordModalCaptain) return;
-    if (!newPasswordInput.trim()) {
-      toastError('يرجى إدخال كلمة السر الجديدة');
-      return;
-    }
 
     setActionLoading(true);
     try {
-      const trimmedPass = newPasswordInput.trim();
-      await CaptainService.updatePassword(passwordModalCaptain.id, trimmedPass);
-      setCaptains((prev) =>
-        prev.map((c) => (c.id === passwordModalCaptain.id ? { ...c, password: trimmedPass } : c))
-      );
-      if (viewingCaptain?.id === passwordModalCaptain.id) {
-        setViewingCaptain((prev) => (prev ? { ...prev, password: trimmedPass } : null));
-      }
-      success(`تم تحديث كلمة السر للكابتن "${passwordModalCaptain.name}" بنجاح`);
+      await CaptainService.updatePassword(passwordModalCaptain.id);
+      success(`تم قبول طلب إعادة تعيين كلمة السر للكابتن "${passwordModalCaptain.name}" — سيُرسل رابط إعادة التعيين إلى بريده المسجل إذا كان الحساب موجوداً.`);
       setPasswordModalCaptain(null);
     } catch (err) {
-      toastError('فشل تحديث كلمة السر للكابتن');
+      toastError('فشل إرسال رابط إعادة تعيين كلمة السر للكابتن');
     } finally {
       setActionLoading(false);
+    }
+  };
+
+  const handleSendResetEmail = async () => {
+    if (!resetEmailCaptain) return;
+
+    setResetEmailLoading(true);
+    setResetEmailSent(false);
+    setResetEmailError(false);
+
+    if (!isFirebaseConfigured || !auth) {
+      setResetEmailError(true);
+      setResetEmailLoading(false);
+      toastError('Firebase غير مهيأ');
+      return;
+    }
+
+    try {
+      await sendPasswordResetEmail(auth, resetEmailCaptain.email);
+      setResetEmailSent(true);
+      success(`تم قبول طلب إعادة تعيين كلمة السر إلى "${resetEmailCaptain.email}" — سيُرسل رابط إعادة التعيين إلى هذا البريد إذا كان الحساب موجوداً.`);
+    } catch (err) {
+      setResetEmailError(true);
+      toastError('فشل إرسال رابط إعادة تعيين كلمة السر. يمكنك إعادة المحاولة.');
+    } finally {
+      setResetEmailLoading(false);
     }
   };
 
@@ -266,7 +276,6 @@ export const CaptainsPage: React.FC = () => {
       name: captain.name,
       phone: captain.phone && captain.phone !== '—' ? captain.phone : '',
       email: captain.email && captain.email !== '—' ? captain.email : '',
-      password: captain.password || '',
       profileImage: captain.profileImage || captain.photoURL || '',
       vehicleType: captain.vehicleType || 'دراجة نارية (موتوسيكل)',
       status: captain.status || 'online',
@@ -285,7 +294,6 @@ export const CaptainsPage: React.FC = () => {
         name: formData.name,
         phone: formData.phone,
         email: formData.email || '—',
-        password: formData.password,
         profileImage: formData.profileImage,
         vehicleType: formData.vehicleType,
         status: formData.status,
@@ -300,7 +308,6 @@ export const CaptainsPage: React.FC = () => {
                 name: formData.name,
                 phone: formData.phone,
                 email: formData.email || '—',
-                password: formData.password,
                 profileImage: formData.profileImage,
                 photoURL: formData.profileImage,
                 vehicleType: formData.vehicleType,
@@ -334,7 +341,6 @@ export const CaptainsPage: React.FC = () => {
         name: formData.name,
         phone: formData.phone,
         email: formData.email || '—',
-        password: formData.password,
         profileImage: formData.profileImage,
         vehicleType: formData.vehicleType,
         status: formData.status,
@@ -344,18 +350,12 @@ export const CaptainsPage: React.FC = () => {
       });
 
       setCaptains((prev) => [newCapt, ...prev]);
-      success('تم إضافة الكابتن الجديد بنجاح');
-      setIsAddModalOpen(false);
-      setFormData({
-        name: '',
-        phone: '',
-        email: '',
-        password: '',
-        profileImage: '',
-        vehicleType: 'دراجة نارية (موتوسيكل)',
-        status: 'online',
-        canReceiveOrders: true,
-      });
+      setNewCaptainUid(newCapt.id);
+      setResetEmailCaptain({id: newCapt.id, email: formData.email || '—', name: newCapt.name});
+      setResetEmailSent(false);
+      setResetEmailError(false);
+
+      success(`تم إنشاء حساب الكابتن بنجاح — المعرف: ${newCapt.id}`);
     } catch (err) {
       toastError('فشل تسجيل الكابتن');
     } finally {
@@ -403,7 +403,7 @@ export const CaptainsPage: React.FC = () => {
         <div>
           <h2 className="text-xl sm:text-2xl font-black text-white">إدارة كباتن التوصيل</h2>
           <p className="text-xs sm:text-sm text-zinc-400 mt-0.5">
-            متابعة أسطول توصيل El Batal Express، الصور الشخصية، كلمات السر، والتحكم في استقبال الطلبات
+            متابعة أسطول توصيل El Batal Express، الصور الشخصية والتحكم في استقبال الطلبات
           </p>
         </div>
 
@@ -424,11 +424,12 @@ export const CaptainsPage: React.FC = () => {
           </button>
           <button
             onClick={() => {
+              // لا تُمسح محاولة الإنشاء السابقة المحفوظة في sessionStorage.
+              // يُعاد استخدام المفتاح عند إعادة الإرسال بنفس البيانات بعد تحديث الصفحة.
               setFormData({
                 name: '',
                 phone: '',
                 email: '',
-                password: '',
                 profileImage: '',
                 vehicleType: 'دراجة نارية (موتوسيكل)',
                 status: 'online',
@@ -568,14 +569,12 @@ export const CaptainsPage: React.FC = () => {
                   <th className="py-4 px-4">رصيد المحفظة</th>
                   <th className="py-4 px-4">التقييم</th>
                   <th className="py-4 px-4">تاريخ الحالة</th>
-                  <th className="py-4 px-4">كلمة السر</th>
                   <th className="py-4 px-4">الحالة واستقبال الطلبات</th>
                   <th className="py-4 px-4 text-left">الإجراءات</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800/60">
                 {filteredCaptains.map((captain) => {
-                  const isPassVisible = Boolean(visiblePasswords[captain.id]);
                   const canReceive = captain.canReceiveOrders !== false;
                   const storageFallbacks = getCaptainPhotoFallbacks(captain);
 
@@ -670,44 +669,6 @@ export const CaptainsPage: React.FC = () => {
                         {formatStatusDate(captain)}
                       </td>
 
-                      {/* كلمة السر الخاصة بالكابتن وإمكانية تعديلها */}
-                      <td className="py-4 px-4">
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className="px-2.5 py-1 rounded-lg bg-[#0a0c12] border border-zinc-800 text-xs font-mono text-amber-300 select-all"
-                            dir="ltr"
-                          >
-                            {captain.password
-                              ? isPassVisible
-                                ? captain.password
-                                : '••••••••'
-                              : 'غير محددة'}
-                          </span>
-                          {captain.password && (
-                            <button
-                              type="button"
-                              onClick={() => togglePasswordVisibility(captain.id)}
-                              className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors"
-                              title={isPassVisible ? 'إخفاء كلمة السر' : 'إظهار كلمة السر'}
-                            >
-                              {isPassVisible ? (
-                                <EyeOff className="w-3.5 h-3.5" />
-                              ) : (
-                                <Eye className="w-3.5 h-3.5" />
-                              )}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => handleOpenPasswordModal(captain)}
-                            className="p-1.5 text-amber-400 hover:bg-amber-500/10 border border-amber-500/20 rounded-lg transition-colors"
-                            title="تعديل كلمة السر الخاصة بالكابتن"
-                          >
-                            <KeyRound className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
-
                       {/* الحالة واستقبال الطلبات */}
                       <td className="py-4 px-4">
                         <div className="flex flex-col gap-2 min-w-[175px]">
@@ -800,7 +761,7 @@ export const CaptainsPage: React.FC = () => {
         )}
       </div>
 
-      {/* Edit Password Modal */}
+      {/* Reset Password Modal (via Firebase Auth) */}
       {passwordModalCaptain && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs">
           <div className="w-full max-w-sm bg-[#11141c] border border-zinc-800 rounded-3xl p-6 shadow-2xl relative">
@@ -816,25 +777,21 @@ export const CaptainsPage: React.FC = () => {
                 <KeyRound className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-base font-black text-white">تعديل كلمة السر للكابتن</h3>
+                <h3 className="text-base font-black text-white">إعادة تعيين كلمة سر الكابتن</h3>
                 <p className="text-xs text-zinc-400">{passwordModalCaptain.name}</p>
               </div>
             </div>
 
-            <form onSubmit={handleSavePassword} className="space-y-4 text-xs">
-              <div>
-                <label className="block font-bold text-zinc-300 mb-1.5">كلمة السر الخاصة بالكابتن</label>
-                <input
-                  type="text"
-                  value={newPasswordInput}
-                  onChange={(e) => setNewPasswordInput(e.target.value)}
-                  dir="ltr"
-                  placeholder="أدخل كلمة السر الجديدة..."
-                  className="w-full bg-[#0a0c12] border border-zinc-800 rounded-xl px-3.5 py-2.5 text-zinc-100 font-mono focus:outline-none focus:border-amber-500"
-                  required
-                />
-              </div>
+            <p className="text-xs text-zinc-400 mb-4 leading-relaxed">
+              سيتم إرسال رابط إعادة تعيين كلمة السر إلى بريد الكابتن عبر Firebase Authentication. يفتح الكابتن الرابط ويختار كلمة سر جديدة بنفسه؛ لا تحتفظ اللوحة بكلمات سر الكباتن ولا تُخزّنها في Firestore.
+            </p>
 
+            <p className="text-xs text-zinc-400 mb-6">
+              <span className="font-bold text-zinc-300">البريد الإلكتروني:</span>{' '}
+              {passwordModalCaptain.email || '—'}
+            </p>
+
+            <form onSubmit={handleSendPasswordReset} className="space-y-4 text-xs">
               <div className="flex items-center justify-end gap-3 pt-2 border-t border-zinc-800/80">
                 <button
                   type="button"
@@ -848,7 +805,7 @@ export const CaptainsPage: React.FC = () => {
                   disabled={actionLoading}
                   className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold transition-colors disabled:opacity-50"
                 >
-                  {actionLoading ? 'جاري الحفظ...' : 'حفظ كلمة السر'}
+                  {actionLoading ? 'جاري الإرسال...' : 'إرسال رابط إعادة التعيين'}
                 </button>
               </div>
             </form>
@@ -929,22 +886,16 @@ export const CaptainsPage: React.FC = () => {
                 </span>
               </div>
               <div className="col-span-2 p-3 rounded-xl bg-zinc-900/80 border border-zinc-800 flex items-center justify-between">
-                <div>
-                  <span className="text-zinc-500 block mb-1">كلمة السر الخاصة بالكابتن</span>
-                  <span className="font-bold text-amber-300 font-mono" dir="ltr">
-                    {viewingCaptain.password || 'غير محددة'}
-                  </span>
-                </div>
                 <button
                   type="button"
                   onClick={() => {
                     const c = viewingCaptain;
                     setViewingCaptain(null);
-                    handleOpenPasswordModal(c);
+                    handleOpenResetPasswordModal(c);
                   }}
                   className="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 border border-amber-500/30 font-bold text-xs"
                 >
-                  تعديل كلمة السر
+                  إعادة تعيين كلمة السر
                 </button>
               </div>
             </div>
@@ -1098,18 +1049,6 @@ export const CaptainsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block font-bold text-zinc-300 mb-1.5">كلمة السر الخاصة بالكابتن</label>
-                <input
-                  type="text"
-                  value={formData.password}
-                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                  dir="ltr"
-                  placeholder="كلمة السر الخاصة بالكابتن..."
-                  className="w-full bg-[#0a0c12] border border-zinc-800 rounded-xl px-3.5 py-2.5 text-zinc-100 font-mono focus:outline-none focus:border-amber-500"
-                />
-              </div>
-
-              <div>
                 <label className="block font-bold text-zinc-300 mb-1.5">نوع المركبة</label>
                 <select
                   value={formData.vehicleType}
@@ -1165,145 +1104,207 @@ export const CaptainsPage: React.FC = () => {
               <X className="w-5 h-5" />
             </button>
 
-            <h3 className="text-lg font-black text-white mb-4">تسجيل كابتن جديد في المنظومة</h3>
+            {newCaptainUid ? (
+              // Provisioning result: account created, awaiting reset-email action
+              <>
+                <h3 className="text-lg font-black text-white mb-4">تم إنشاء حساب الكابتن</h3>
 
-            <form onSubmit={handleAddCaptain} className="space-y-4 text-xs">
-              <div>
-                <label className="block font-bold text-zinc-300 mb-1.5">
-                  الصورة الشخصية للكابتن (Firebase Storage)
-                </label>
-                <div className="flex items-center gap-3 mb-2">
-                  <FirebaseImage
-                    src={formData.profileImage}
-                    alt="صورة الكابتن"
-                    className="w-12 h-12 rounded-2xl border border-zinc-700"
-                    fallbackContent={
-                      <div className="w-full h-full bg-zinc-900 text-zinc-500 flex items-center justify-center">
-                        <UserIcon className="w-5 h-5" />
-                      </div>
-                    }
-                  />
-                  <label className="flex-1 cursor-pointer flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-bold transition-colors">
-                    <Upload className="w-4 h-4 text-amber-400" />
-                    <span>{uploadingPhoto ? 'جاري الرفع...' : 'رفع الصورة الشخصية'}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => handlePhotoFileChange(e)}
-                      className="hidden"
-                      disabled={uploadingPhoto}
-                    />
-                  </label>
+                <div className="space-y-4 text-xs">
+                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+                    <span className="text-emerald-400 block text-xs font-bold mb-1">حالة التوفير</span>
+                    <span className="text-emerald-200 block">تم إنشاء حساب Firebase Authentication وملف Firestore بنجاح.</span>
+                    <span className="text-zinc-400 block text-[10px] mt-1">المعرف: <span className="text-zinc-200 font-mono">{newCaptainUid}</span></span>
+                    <span className="text-zinc-400 block text-[10px] mt-1">الحالة: في انتظار الاعتماد (pending) — لا يمكنه استقبال الطلبات حتى يتم الاعتماد.</span>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20">
+                    <span className="text-amber-400 block text-xs font-bold mb-1">رابط إعادة تعيين كلمة السر</span>
+                    {resetEmailSent ? (
+                      <span className="text-emerald-400 block">تم إرسال رابط إعادة التعيين إلى "{resetEmailCaptain?.email || '—'}".</span>
+                    ) : resetEmailError ? (
+                      <>
+                        <span className="text-rose-400 block">فشل إرسال رابط إعادة التعيين.</span>
+                        <button
+                          type="button"
+                          onClick={handleSendResetEmail}
+                          disabled={resetEmailLoading}
+                          className="mt-2 px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-xs transition-colors disabled:opacity-50"
+                        >
+                          {resetEmailLoading ? 'جاري الإرسال...' : 'إعادة المحاولة'}
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-zinc-400 block">لم يتم إرسال رابط إعادة التعيين بعد.</span>
+                        <span className="text-zinc-400 block text-[10px] mt-1">يطلب الكابتن إعادة تعيين كلمة السر عبر البريد الإلكتروني لتفعيل حسابه.</span>
+                        <button
+                          type="button"
+                          onClick={handleSendResetEmail}
+                          disabled={resetEmailLoading}
+                          className="mt-2 px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-xs transition-colors disabled:opacity-50"
+                        >
+                          {resetEmailLoading ? 'جاري الإرسال...' : 'إرسال رابط إعادة التعيين'}
+                        </button>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-end gap-3 pt-3 border-t border-zinc-800/80">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsAddModalOpen(false);
+                        setNewCaptainUid(null);
+                        setResetEmailCaptain(null);
+                        setResetEmailSent(false);
+                        setResetEmailError(false);
+                        setFormData({
+                          name: '',
+                          phone: '',
+                          email: '',
+                          profileImage: '',
+                          vehicleType: 'دراجة نارية (موتوسيكل)',
+                          status: 'online',
+                          canReceiveOrders: true,
+                        });
+                      }}
+                      className="px-4 py-2 text-zinc-400 hover:text-white"
+                    >
+                      إغلاق
+                    </button>
+                  </div>
                 </div>
-                <input
-                  type="text"
-                  value={formData.profileImage}
-                  onChange={(e) => setFormData({ ...formData, profileImage: e.target.value })}
-                  dir="ltr"
-                  placeholder="أو رابط الصورة في Firebase Storage..."
-                  className="w-full bg-[#0a0c12] border border-zinc-800 rounded-xl px-3.5 py-2 text-zinc-100 focus:outline-none focus:border-amber-500"
-                />
-              </div>
+              </>
+            ) : (
+              <form onSubmit={handleAddCaptain} className="space-y-4 text-xs">
+                <div>
+                  <label className="block font-bold text-zinc-300 mb-1.5">
+                    الصورة الشخصية للكابتن (Firebase Storage)
+                  </label>
+                  <div className="flex items-center gap-3 mb-2">
+                    <FirebaseImage
+                      src={formData.profileImage}
+                      alt="صورة الكابتن"
+                      className="w-12 h-12 rounded-2xl border border-zinc-700"
+                      fallbackContent={
+                        <div className="w-full h-full bg-zinc-900 text-zinc-500 flex items-center justify-center">
+                          <UserIcon className="w-5 h-5" />
+                        </div>
+                      }
+                    />
+                    <label className="flex-1 cursor-pointer flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-bold transition-colors">
+                      <Upload className="w-4 h-4 text-amber-400" />
+                      <span>{uploadingPhoto ? 'جاري الرفع...' : 'رفع الصورة الشخصية'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handlePhotoFileChange(e)}
+                        className="hidden"
+                        disabled={uploadingPhoto}
+                      />
+                    </label>
+                  </div>
+                  <input
+                    type="text"
+                    value={formData.profileImage}
+                    onChange={(e) => setFormData({ ...formData, profileImage: e.target.value })}
+                    dir="ltr"
+                    placeholder="أو رابط الصورة في Firebase Storage..."
+                    className="w-full bg-[#0a0c12] border border-zinc-800 rounded-xl px-3.5 py-2 text-zinc-100 focus:outline-none focus:border-amber-500"
+                  />
+                </div>
 
-              <div>
-                <label className="block font-bold text-zinc-300 mb-1.5">اسم الكابتن الرباعي *</label>
-                <input
-                  type="text"
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  placeholder="مثال: أحمد محمد مصطفى"
-                  className="w-full bg-[#0a0c12] border border-zinc-800 rounded-xl px-3.5 py-2.5 text-zinc-100 focus:outline-none focus:border-amber-500"
-                  required
-                />
-              </div>
+                <div>
+                  <label className="block font-bold text-zinc-300 mb-1.5">اسم الكابتن الرباعي *</label>
+                  <input
+                    type="text"
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    placeholder="مثال: أحمد محمد مصطفى"
+                    className="w-full bg-[#0a0c12] border border-zinc-800 rounded-xl px-3.5 py-2.5 text-zinc-100 focus:outline-none focus:border-amber-500"
+                    required
+                  />
+                </div>
 
-              <div>
-                <label className="block font-bold text-zinc-300 mb-1.5">رقم الهاتف المحمول *</label>
-                <input
-                  type="text"
-                  value={formData.phone}
-                  onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                  dir="ltr"
-                  placeholder="010XXXXXXXX"
-                  className="w-full bg-[#0a0c12] border border-zinc-800 rounded-xl px-3.5 py-2.5 text-zinc-100 focus:outline-none focus:border-amber-500"
-                  required
-                />
-              </div>
+                <div>
+                  <label className="block font-bold text-zinc-300 mb-1.5">رقم الهاتف المحمول *</label>
+                  <input
+                    type="text"
+                    value={formData.phone}
+                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                    dir="ltr"
+                    placeholder="010XXXXXXXX"
+                    className="w-full bg-[#0a0c12] border border-zinc-800 rounded-xl px-3.5 py-2.5 text-zinc-100 focus:outline-none focus:border-amber-500"
+                    required
+                  />
+                </div>
 
-              <div>
-                <label className="block font-bold text-zinc-300 mb-1.5">البريد الإلكتروني</label>
-                <input
-                  type="email"
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  dir="ltr"
-                  placeholder="captain@example.com"
-                  className="w-full bg-[#0a0c12] border border-zinc-800 rounded-xl px-3.5 py-2.5 text-zinc-100 focus:outline-none focus:border-amber-500"
-                />
-              </div>
+                <div>
+                  <label className="block font-bold text-zinc-300 mb-1.5">البريد الإلكتروني</label>
+                  <input
+                    type="email"
+                    value={formData.email}
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    dir="ltr"
+                    placeholder="captain@example.com"
+                    className="w-full bg-[#0a0c12] border border-zinc-800 rounded-xl px-3.5 py-2.5 text-zinc-100 focus:outline-none focus:border-amber-500"
+                  />
+                </div>
 
-              <div>
-                <label className="block font-bold text-zinc-300 mb-1.5">كلمة السر الخاصة بالكابتن</label>
-                <input
-                  type="text"
-                  value={formData.password}
-                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                  dir="ltr"
-                  placeholder="أدخل كلمة سر الكابتن..."
-                  className="w-full bg-[#0a0c12] border border-zinc-800 rounded-xl px-3.5 py-2.5 text-zinc-100 font-mono focus:outline-none focus:border-amber-500"
-                />
-              </div>
+                <div>
+                  <label className="block font-bold text-zinc-300 mb-1.5">نوع المركبة</label>
+                  <select
+                    value={formData.vehicleType}
+                    onChange={(e) => setFormData({ ...formData, vehicleType: e.target.value })}
+                    className="w-full bg-[#0a0c12] border border-zinc-800 rounded-xl px-3.5 py-2.5 text-zinc-100 focus:outline-none focus:border-amber-500"
+                  >
+                    <option value="دراجة نارية (موتوسيكل)">دراجة نارية (موتوسيكل)</option>
+                    <option value="سكوتر كهربائي">سكوتر كهربائي</option>
+                    <option value="سيارة ميني فان">سيارة ميني فان</option>
+                    <option value="دراجة هوائية">دراجة هوائية</option>
+                  </select>
+                </div>
 
-              <div>
-                <label className="block font-bold text-zinc-300 mb-1.5">نوع المركبة</label>
-                <select
-                  value={formData.vehicleType}
-                  onChange={(e) => setFormData({ ...formData, vehicleType: e.target.value })}
-                  className="w-full bg-[#0a0c12] border border-zinc-800 rounded-xl px-3.5 py-2.5 text-zinc-100 focus:outline-none focus:border-amber-500"
-                >
-                  <option value="دراجة نارية (موتوسيكل)">دراجة نارية (موتوسيكل)</option>
-                  <option value="سكوتر كهربائي">سكوتر كهربائي</option>
-                  <option value="سيارة ميني فان">سيارة ميني فان</option>
-                  <option value="دراجة هوائية">دراجة هوائية</option>
-                </select>
-              </div>
+                <div>
+                  <label className="block font-bold text-zinc-300 mb-1.5">الحالة الأولية واستقبال الطلبات</label>
+                  <select
+                    value={formData.status}
+                    onChange={(e) => {
+                      const st = e.target.value as CaptainStatus;
+                      setFormData({
+                        ...formData,
+                        status: st,
+                        canReceiveOrders: st !== 'offline',
+                      });
+                    }}
+                    className="w-full bg-[#0a0c12] border border-zinc-800 rounded-xl px-3.5 py-2.5 text-zinc-100 focus:outline-none focus:border-amber-500"
+                  >
+                    <option value="online">متصل ومفعل لاستقبال الطلبات (Online)</option>
+                    <option value="offline">غير متصل وموقوف عن الطلبات (Offline)</option>
+                  </select>
+                </div>
 
-              <div>
-                <label className="block font-bold text-zinc-300 mb-1.5">الحالة الأولية واستقبال الطلبات</label>
-                <select
-                  value={formData.status}
-                  onChange={(e) => {
-                    const st = e.target.value as CaptainStatus;
-                    setFormData({
-                      ...formData,
-                      status: st,
-                      canReceiveOrders: st !== 'offline',
-                    });
-                  }}
-                  className="w-full bg-[#0a0c12] border border-zinc-800 rounded-xl px-3.5 py-2.5 text-zinc-100 focus:outline-none focus:border-amber-500"
-                >
-                  <option value="online">متصل ومفعل لاستقبال الطلبات (Online)</option>
-                  <option value="offline">غير متصل وموقوف عن الطلبات (Offline)</option>
-                </select>
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-zinc-800/80">
-                <button
-                  type="button"
-                  onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 text-zinc-400 hover:text-white"
-                >
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  disabled={actionLoading || uploadingPhoto}
-                  className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold transition-colors disabled:opacity-50"
-                >
-                  {actionLoading ? 'جاري الإضافة...' : 'تسجيل الكابتن'}
-                </button>
-              </div>
-            </form>
+                <div className="flex items-center justify-end gap-3 pt-3 border-t border-zinc-800/80">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      CaptainService.clearPendingIdempotencyKey();
+                      setIsAddModalOpen(false);
+                    }}
+                    className="px-4 py-2 text-zinc-400 hover:text-white"
+                  >
+                    إلغاء
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={actionLoading || uploadingPhoto}
+                    className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold transition-colors disabled:opacity-50"
+                  >
+                    {actionLoading ? 'جاري الإضافة...' : 'تسجيل الكابتن'}
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}

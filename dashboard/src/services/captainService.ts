@@ -1,22 +1,46 @@
 import {
   collection,
   doc,
-  getDoc,
   getDocs,
   onSnapshot,
-  setDoc,
   updateDoc,
   deleteDoc,
   query,
   orderBy,
   serverTimestamp,
 } from 'firebase/firestore';
-import { db, isFirebaseConfigured, handleFirestoreError, OperationType } from '../firebase/config';
+import { sendPasswordResetEmail } from 'firebase/auth';
+import { httpsCallable } from 'firebase/functions';
+import { db, auth, isFirebaseConfigured, functions, handleFirestoreError, OperationType } from '../firebase/config';
 import { COLLECTIONS } from './collections';
 import { Captain, CaptainStatus } from '../types';
 import { extractCoordinates } from '../utils/geoUtils';
 
 let localCaptainsCache: Captain[] = [];
+
+/**
+ * Client-side idempotency state for captain creation.
+ *
+ * One idempotency key is generated per captain creation attempt and preserved
+ * across retries after network errors or uncertain responses. The same key is
+ * reused only for the exact same validated payload. A genuinely new captain
+ * creation (different payload) gets a new key. The stored key is cleared only
+ * after provisioning is confirmed complete or the user explicitly abandons the
+ * attempt.
+ *
+ * The pending key and payload hash are persisted in sessionStorage so the
+ * attempt survives a page reload in the same browser tab. Only the opaque key
+ * and the SHA-256 payload hash are stored — never captain name, email, phone,
+ * password, or any other PII.
+ */
+import {
+  generateClientIdempotencyKey,
+  computeCreatePayloadHash,
+  readPendingIdempotency,
+  writePendingIdempotency,
+  clearPendingIdempotency,
+  IdempotencyCryptoError,
+} from './captainIdempotencyStore.js';
 
 function formatFirestoreDate(val: any): string {
   if (!val) return '';
@@ -49,6 +73,20 @@ function pickFirstValidImage(candidates: unknown[]): string {
     }
   }
   return '';
+}
+
+// حقول كلمات السر المحتملة في مستندات Firestore القديمة. تُحذف من أي كائن خام يُعرض في اللوحة,
+// ولا تُكتب أبدًا عند إنشاء أو تعديل كابتن عبر لوحة التحكم (كلمات السر تدار عبر Firebase Auth فقط).
+const CAPTAIN_PASSWORD_FIELDS = ['password', 'captainPassword', 'userPassword', 'pass', 'pin'];
+
+function sanitizeRaw(data: Record<string, any>): Record<string, any> {
+  const cleaned: Record<string, any> = { ...data };
+  CAPTAIN_PASSWORD_FIELDS.forEach((key) => {
+    if (Object.prototype.hasOwnProperty.call(cleaned, key)) {
+      delete cleaned[key];
+    }
+  });
+  return cleaned;
 }
 
 function mapDocToCaptain(id: string, data: Record<string, any>): Captain {
@@ -93,14 +131,6 @@ function mapDocToCaptain(id: string, data: Record<string, any>): Captain {
     data.contactEmail ||
     '';
 
-  const password =
-    data.password ||
-    data.captainPassword ||
-    data.userPassword ||
-    data.pass ||
-    data.pin ||
-    '';
-
   const rawStatus = (data.status as CaptainStatus) || (data.isOnline ? 'online' : 'offline');
 
   // Determine whether captain is allowed to receive orders
@@ -128,7 +158,6 @@ function mapDocToCaptain(id: string, data: Record<string, any>): Captain {
     name: data.name || data.fullName || data.displayName || 'كابتن بدون اسم',
     phone: data.phone || data.phoneNumber || data.mobile || '—',
     email: email || '—',
-    password: password ? String(password) : '',
     profileImage,
     photoURL: profileImage,
     status: rawStatus,
@@ -154,7 +183,7 @@ function mapDocToCaptain(id: string, data: Record<string, any>): Captain {
     location: data.location || data.coordinates || data.coords,
     coords,
     lastLocationUpdate: data.lastLocationUpdate || data.lastUpdate || data.updatedAt,
-    raw: data,
+    raw: sanitizeRaw(data),
   };
 }
 
@@ -266,36 +295,26 @@ export const CaptainService = {
     }
   },
 
-  async updatePassword(id: string, newPassword: string): Promise<void> {
+  async updatePassword(id: string): Promise<void> {
     const nowIso = new Date().toISOString();
     localCaptainsCache = localCaptainsCache.map((c) =>
-      c.id === id ? { ...c, password: newPassword, updatedAt: nowIso } : c
+      c.id === id ? { ...c, updatedAt: nowIso } : c
     );
 
-    if (isFirebaseConfigured) {
+    if (isFirebaseConfigured && auth) {
       try {
-        const docRef = doc(db, COLLECTIONS.CAPTAINS, id);
-        await updateDoc(docRef, {
-          password: newPassword,
-          captainPassword: newPassword,
-          updatedAt: serverTimestamp(),
-        });
-
-        // Also sync to users collection if a corresponding user profile document exists
-        try {
-          const userDocRef = doc(db, COLLECTIONS.USERS, id);
-          const userSnap = await getDoc(userDocRef);
-          if (userSnap.exists()) {
-            await updateDoc(userDocRef, {
-              password: newPassword,
-              updatedAt: serverTimestamp(),
-            });
-          }
-        } catch {
-          // Ignore if users doc doesn't exist
+        const captain = localCaptainsCache.find((c) => c.id === id);
+        const email = captain?.email;
+        if (!email || email === '—') {
+          throw new Error('لا يوجد بريد إلكتروني مسجل للكابتن لإعادة تعيين كلمة السر');
         }
+
+        // لا تُخزّن لوحة التحكم كلمات سر الكباتن في Firestore تحت أي ظرف.
+        // إعادة التعيين تتم عبر Firebase Auth: يُرسل رابط إلى بريد الكابتن المسجّل،
+        // يفتح الكابتن الرابط ويحدّد كلمة سر جديدة بنفسه.
+        await sendPasswordResetEmail(auth, email);
       } catch (error) {
-        handleFirestoreError(error, OperationType.UPDATE, `${COLLECTIONS.CAPTAINS}/${id}`);
+        console.error('فشل إرسال رابط إعادة تعيين كلمة سر الكابتن:', error);
         throw error;
       }
     }
@@ -318,10 +337,6 @@ export const CaptainService = {
         if (updates.phone !== undefined) payload.phone = updates.phone;
         if (updates.email !== undefined) payload.email = updates.email;
         if (updates.vehicleType !== undefined) payload.vehicleType = updates.vehicleType;
-        if (updates.password !== undefined) {
-          payload.password = updates.password;
-          payload.captainPassword = updates.password;
-        }
         if (updates.profileImage !== undefined) {
           payload.profileImage = updates.profileImage;
           payload.photoURL = updates.profileImage;
@@ -349,52 +364,134 @@ export const CaptainService = {
   },
 
   async create(data: Omit<Captain, 'id'>): Promise<Captain> {
-    const newId = `capt_${Date.now()}`;
     const nowIso = new Date().toISOString();
-    const canReceive = data.canReceiveOrders !== undefined ? data.canReceiveOrders : data.status !== 'offline';
 
-    const newCaptain: Captain = {
-      ...data,
-      id: newId,
-      canReceiveOrders: canReceive,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-      statusUpdatedAt: nowIso,
-    };
-
-    localCaptainsCache = [newCaptain, ...localCaptainsCache];
-
-    if (isFirebaseConfigured) {
-      try {
-        const docRef = doc(db, COLLECTIONS.CAPTAINS, newId);
-        await setDoc(docRef, {
-          name: data.name,
-          phone: data.phone,
-          email: data.email || '',
-          password: data.password || '',
-          captainPassword: data.password || '',
-          profileImage: data.profileImage || '',
-          photoURL: data.profileImage || '',
-          profileImagePath: data.profileImage || '',
-          status: data.status,
-          isOnline: data.status === 'online',
-          canReceiveOrders: canReceive,
-          isReceivingOrders: canReceive,
-          receiveOrders: canReceive,
-          isBlocked: !canReceive,
-          ordersCount: data.ordersCount || 0,
-          rating: data.rating || 5.0,
-          vehicleType: data.vehicleType || 'دراجة نارية',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-          statusUpdatedAt: serverTimestamp(),
-        });
-      } catch (error) {
-        handleFirestoreError(error, OperationType.CREATE, `${COLLECTIONS.CAPTAINS}/${newId}`);
-      }
+    // Fail closed: Firebase is configured but the Functions instance is
+    // unavailable. Do not silently fall back to local-only creation in a
+    // configured production environment.
+    if (isFirebaseConfigured && !functions) {
+      throw new Error('دالة Firebase للتحكم (Functions) غير متوفرة.');
     }
 
-    return newCaptain;
+    // Local-only fallback when Firebase is not configured at all: no Auth,
+    // no Firestore, just a local-cache entry with a client-generated ID.
+    if (!isFirebaseConfigured) {
+      const newId = `capt_${Date.now()}`;
+      const canReceive = data.canReceiveOrders !== undefined ? data.canReceiveOrders : data.status !== 'offline';
+
+      const newCaptain: Captain = {
+        ...data,
+        id: newId,
+        canReceiveOrders: canReceive,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        statusUpdatedAt: nowIso,
+      };
+
+      localCaptainsCache = [newCaptain, ...localCaptainsCache];
+      return newCaptain;
+    }
+
+    // Firebase is configured and functions is available. Use client-side
+    // idempotency: reuse the same key across retries for the same payload;
+    // generate a new key only for a genuinely different payload.
+    //
+    // computeCreatePayloadHash requires Web Crypto (SHA-256). If it throws
+    // IdempotencyCryptoError we must NOT generate a new key, NOT clear any
+    // existing key/hash, NOT call the server callable, and NOT create a local
+    // captain. The error propagates with a clear message and the user may retry
+    // once the crypto mechanism is available again.
+    let payloadHash: string;
+    try {
+      payloadHash = await computeCreatePayloadHash(data);
+    } catch (error) {
+      if (error instanceof IdempotencyCryptoError) {
+        throw error;
+      }
+      throw new IdempotencyCryptoError(
+        `فشل حساب بصمة طلب إنشاء الكابتن: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+
+    const pending = readPendingIdempotency();
+    let idempotencyKey: string | null = null;
+    if (pending && pending.payloadHash === payloadHash) {
+      // Same payload as the pending attempt — reuse the existing key so a retry
+      // after a network error or uncertain response hits the same operation.
+      idempotencyKey = pending.key;
+    } else {
+      // No pending attempt, or a different payload — start a new key.
+      idempotencyKey = generateClientIdempotencyKey();
+      writePendingIdempotency(idempotencyKey, payloadHash);
+    }
+
+    if (!idempotencyKey) {
+      throw new Error('تعذر إنشاء مفتاح منع التكرار لإنشاء الكابتن.');
+    }
+
+    try {
+      const adminCreateCaptain = httpsCallable(functions, 'adminCreateCaptain');
+      const result = await adminCreateCaptain({
+        name: data.name,
+        email: data.email || '',
+        phone: data.phone || '',
+        vehicleType: data.vehicleType || '',
+        address: data.address || '',
+        profileImage: data.profileImage || '',
+        idempotencyKey,
+      });
+
+      const captainData = result.data as {
+        captainUid?: string;
+        captainId?: string;
+        provisioningStatus?: string;
+        isApproved?: boolean;
+        emailVerified?: boolean;
+        canReceiveOrders?: boolean;
+        email?: string;
+        isReplay?: boolean;
+      };
+
+      // Never invent a local captain ID as a substitute for the Auth UID.
+      const captainId = captainData?.captainUid || captainData?.captainId;
+      if (!captainId) {
+        throw new Error('لم يتم استلام معرف الكابتن من الخادم.');
+      }
+
+      // Provisioning confirmed complete — clear the pending idempotency key.
+      clearPendingIdempotency();
+
+      const newCaptain: Captain = {
+        id: captainId,
+        name: data.name,
+        phone: data.phone || '—',
+        email: data.email || '—',
+        profileImage: data.profileImage || '',
+        photoURL: data.profileImage || '',
+        status: 'pending' as CaptainStatus,
+        accountStatus: 'pending',
+        isApproved: false,
+        emailVerified: false,
+        canReceiveOrders: false,
+        ordersCount: 0,
+        totalOrdersCount: 0,
+        rating: 5.0,
+        vehicleType: data.vehicleType || 'دراجة نارية',
+        address: data.address || '',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        statusUpdatedAt: nowIso,
+        raw: {},
+      };
+
+      localCaptainsCache = [newCaptain, ...localCaptainsCache];
+      return newCaptain;
+    } catch (error) {
+      // Keep the pending idempotency key so a retry after a network error or
+      // uncertain response reuses the same operation.
+      handleFirestoreError(error, OperationType.CREATE, COLLECTIONS.CAPTAINS);
+      throw error;
+    }
   },
 
   async delete(id: string): Promise<void> {
@@ -408,5 +505,10 @@ export const CaptainService = {
         handleFirestoreError(error, OperationType.DELETE, `${COLLECTIONS.CAPTAINS}/${id}`);
       }
     }
+  },
+
+  /** Clear the pending client-side idempotency key when the user abandons the attempt. */
+  clearPendingIdempotencyKey(): void {
+    clearPendingIdempotency();
   },
 };
