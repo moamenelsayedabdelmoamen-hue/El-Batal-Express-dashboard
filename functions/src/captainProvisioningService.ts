@@ -324,22 +324,17 @@ export class CaptainProvisioningServerService {
 
     if (reservedUid && previousEmail === email) {
       // Recover an existing Auth user at the reserved UID (in-progress/failed retries).
-      // For hard failures (email_already_exists / uid_collision) the createUser path
-      // below will re-raise the same error and leave the idempotency doc in "failed".
+      // getUser failures are NOT re-thrown here — they fall through to createUser,
+      // which either succeeds (uid doesn't really exist) or throws uid-already-exists,
+      // which is handled independently by the UID collision handler below.
       try {
         userRecord = await this.auth.getUser(reservedUid);
         if (userRecord.email !== email) {
           userRecord = undefined;
         }
-      } catch (err) {
-        const authErrCode =
-          err && typeof err === "object" && "code" in err
-            ? String((err as {code?: unknown}).code)
-            : undefined;
-        if (authErrCode && authErrCode !== "auth/user-not-found") {
-          throw err;
-        }
-        // user-not-found: we will create the Auth user below.
+      } catch {
+        // user-not-found or any lookup failure: fall through to createUser.
+        userRecord = undefined;
       }
     }
 
@@ -376,24 +371,11 @@ export class CaptainProvisioningServerService {
 
         if (code === "auth/uid-already-exists") {
           // UID collision: check whether the existing account matches our expected email.
+          // getUser is separated from the email comparison so that a lookup failure
+          // is handled independently from an intentional already-exists rejection.
+          let existingUser: {uid: string; email: string | null; emailVerified: boolean} | undefined;
           try {
-            const existingUser = await this.auth.getUser(reservedUid!);
-            if (existingUser.email === email) {
-              userRecord = existingUser;
-            } else {
-              await idempotencyRef.set(
-                {
-                  state: "failed",
-                  error: "uid_collision",
-                  updatedAt: this.effects.sentinels.serverTimestamp(),
-                },
-                {merge: true}
-              );
-              throw new DomainHttpsError(
-                "already-exists",
-                "معرف المستخدم محجوز بالفعل لبريد إلكتروني مختلف."
-              );
-            }
+            existingUser = await this.auth.getUser(reservedUid!);
           } catch {
             await idempotencyRef.set(
               {
@@ -406,6 +388,28 @@ export class CaptainProvisioningServerService {
             throw new DomainHttpsError(
               "internal",
               "تعذر التحقق من الحساب الحالي في المصادقة."
+            );
+          }
+
+          if (existingUser.email === email) {
+            // Same UID + same email: recover the existing Auth user (retry path).
+            userRecord = existingUser;
+          } else {
+            // Same UID but different email: intentional UID collision.
+            // Record uid_collision and reject with already-exists. This intentional
+            // error is thrown outside any catch so it is never converted to
+            // uid_lookup_failed / internal.
+            await idempotencyRef.set(
+              {
+                state: "failed",
+                error: "uid_collision",
+                updatedAt: this.effects.sentinels.serverTimestamp(),
+              },
+              {merge: true}
+            );
+            throw new DomainHttpsError(
+              "already-exists",
+              "معرف المستخدم محجوز بالفعل لبريد إلكتروني مختلف."
             );
           }
         } else {

@@ -675,6 +675,135 @@ describe("CaptainProvisioningServerService (adminCreateCaptain)", () => {
     });
   });
 
+  describe("UID collision handling", () => {
+    function seedIdempotencyReservation(db, idempotencyKey, reservedUid, expectedEmail, state = "creating_auth") {
+      const payloadHash = createHash("sha256")
+        .update(JSON.stringify({
+          name: BASE_DATA.name,
+          email: BASE_DATA.email,
+          phone: BASE_DATA.phone,
+          vehicleType: BASE_DATA.vehicleType || "",
+          address: BASE_DATA.address || "",
+          profileImage: BASE_DATA.profileImage || "",
+        }))
+        .digest("hex");
+      db.seed(`idempotency_keys/admin_create_captain:admin_1:${idempotencyKey}`, {
+        idempotencyKey,
+        adminUid: "admin_1",
+        operation: "adminCreateCaptain",
+        requestHash: payloadHash,
+        state,
+        reservedUid,
+        expectedEmail,
+        createdAt: {__sentinel: "serverTimestamp"},
+        updatedAt: {__sentinel: "serverTimestamp"},
+      });
+    }
+
+    it("rejects with already-exists and records uid_collision when existing Auth user at reserved UID has a different email", async () => {
+      const db = new InMemoryFirestore();
+      db.seed("admins/admin_1", {
+        role: "admin",
+        status: "active",
+        emailVerified: true,
+        email: "admin@elbatalexpress.com",
+      });
+      const auth = new FakeAuthProvider();
+      const reservedUid = "capt_collision_00000000000000000000000000000003";
+      seedIdempotencyReservation(db, "collision_key_1", reservedUid, BASE_DATA.email);
+      // Pre-seed an Auth user at the reserved UID with a DIFFERENT email.
+      auth.seed(reservedUid, "different.user@example.com");
+
+      const svc = new CaptainProvisioningServerService(db, auth, createEffects());
+
+      const caught = await assertHttpsError(
+        () => svc.createCaptain(BASE_AUTH_CONTEXT, {...BASE_DATA, idempotencyKey: "collision_key_1"}),
+        "already-exists"
+      );
+      assert.strictEqual(caught.message, "معرف المستخدم محجوز بالفعل لبريد إلكتروني مختلف.");
+
+      // Idempotency record must reflect uid_collision, NOT uid_lookup_failed.
+      const idempotencyDoc = db.getDocData(`idempotency_keys/admin_create_captain:admin_1:collision_key_1`);
+      assert.strictEqual(idempotencyDoc.state, "failed");
+      assert.strictEqual(idempotencyDoc.error, "uid_collision");
+
+      // No duplicate Auth user created (createUser was attempted once and failed
+      // with uid-already-exists, then the collision handler rejected it).
+      assert.strictEqual(auth.count(), 1);
+      assert.strictEqual(auth.createUserCalls, 1);
+      const captainIds = [];
+      for (const [path] of db.docs.entries()) {
+        if (path.startsWith("captains/")) captainIds.push(path.split("/")[1]);
+      }
+      assert.strictEqual(captainIds.length, 0);
+    });
+
+    it("recovers existing Auth user when reserved UID and email both match", async () => {
+      const db = new InMemoryFirestore();
+      db.seed("admins/admin_1", {
+        role: "admin",
+        status: "active",
+        emailVerified: true,
+        email: "admin@elbatalexpress.com",
+      });
+      const auth = new FakeAuthProvider();
+      const reservedUid = "capt_match_00000000000000000000000000000004";
+      seedIdempotencyReservation(db, "match_key_1", reservedUid, BASE_DATA.email);
+      // Pre-seed an Auth user at the reserved UID with the SAME email.
+      auth.seed(reservedUid, BASE_DATA.email);
+
+      const svc = new CaptainProvisioningServerService(db, auth, createEffects());
+
+      const result = await svc.createCaptain(BASE_AUTH_CONTEXT, {...BASE_DATA, idempotencyKey: "match_key_1"});
+
+      assert.strictEqual(result.success, true);
+      assert.strictEqual(result.captainUid, reservedUid);
+      assert.strictEqual(result.isReplay, false);
+      // No duplicate Auth user created.
+      assert.strictEqual(auth.count(), 1);
+      assert.strictEqual(auth.createUserCalls, 0);
+      const idempotencyDoc = db.getDocData(`idempotency_keys/admin_create_captain:admin_1:match_key_1`);
+      assert.strictEqual(idempotencyDoc.state, "completed");
+    });
+
+    it("records uid_lookup_failed and throws internal when getUser fails during UID collision check", async () => {
+      const db = new InMemoryFirestore();
+      db.seed("admins/admin_1", {
+        role: "admin",
+        status: "active",
+        emailVerified: true,
+        email: "admin@elbatalexpress.com",
+      });
+      // Auth provider where getUser fails with a non-user-not-found error.
+      const auth = {
+        users: new Map(),
+        createUserCalls: 0,
+        async getUser() {
+          throw Object.assign(new Error("auth internal lookup failure"), {code: "auth/internal-error"});
+        },
+        async createUser() {
+          this.createUserCalls += 1;
+          throw Object.assign(new Error("auth uid-already-exists"), {code: "auth/uid-already-exists"});
+        },
+        count() { return this.users.size; },
+      };
+      const reservedUid = "capt_lookup_fail_00000000000000000000000000000005";
+      seedIdempotencyReservation(db, "lookup_fail_key_1", reservedUid, BASE_DATA.email);
+
+      const svc = new CaptainProvisioningServerService(db, auth, createEffects());
+
+      const caught = await assertHttpsError(
+        () => svc.createCaptain(BASE_AUTH_CONTEXT, {...BASE_DATA, idempotencyKey: "lookup_fail_key_1"}),
+        "internal"
+      );
+
+      // Idempotency record must reflect uid_lookup_failed.
+      const idempotencyDoc = db.getDocData(`idempotency_keys/admin_create_captain:admin_1:lookup_fail_key_1`);
+      assert.strictEqual(idempotencyDoc.state, "failed");
+      assert.strictEqual(idempotencyDoc.error, "uid_lookup_failed");
+    });
+  });
+
   describe("failure recovery", () => {
     it("completes on retry after Firestore profile creation fails, without duplicating Auth", async () => {
       const db = new FailingFirestore();
