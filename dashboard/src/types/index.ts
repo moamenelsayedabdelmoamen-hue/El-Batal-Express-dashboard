@@ -92,7 +92,6 @@ export interface Captain {
   name: string;
   phone: string;
   email?: string;
-  password?: string;
   profileImage?: string;
   photoURL?: string;
   status: CaptainStatus;

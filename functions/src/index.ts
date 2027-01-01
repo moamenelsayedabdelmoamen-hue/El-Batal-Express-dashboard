@@ -1,6 +1,7 @@
 import {initializeApp} from "firebase-admin/app";
 import {createHash, randomInt} from "node:crypto";
 import {getFirestore, FieldValue, GeoPoint} from "firebase-admin/firestore";
+import {getAuth} from "firebase-admin/auth";
 import {getStorage} from "firebase-admin/storage";
 import {getMessaging} from "firebase-admin/messaging";
 import {setGlobalOptions} from "firebase-functions";
@@ -22,6 +23,7 @@ import {
   createAdminServerEffects,
 } from "./firebaseAdapter.js";
 import {CaptainApprovalServerService} from "./captainApprovalService.js";
+import {CaptainProvisioningServerService} from "./captainProvisioningService.js";
 import {ManualSubscriptionsServerService} from "./manualSubscriptionsService.js";
 import {OrderServerService} from "./ordersService.js";
 import {getCairoTimeContext, getCaptainShiftKeyAtTime, isCaptainInActiveShift} from "./shifts.js";
@@ -2564,6 +2566,59 @@ export const adminCreateOrder = onCall(
         }
       }
       throw new HttpsError("resource-exhausted", "تعذر تخصيص كود طلب فريد بعد عدة محاولات.");
+    } catch (err) {
+      throw mapError(err);
+    }
+  }
+);
+
+/**
+ * Admin creates a new captain account through Firebase Authentication and provisions
+ * a matching captains/{uid} Firestore profile in pending state.
+ *
+ * The operation is idempotent: a scoped idempotency key bounds retries to the same
+ * Auth user and Firestore document. The captain is created with emailVerified: false,
+ * isApproved: false, canReceiveOrders: false, and status: "pending" — matching the
+ * Android self-registration schema. An admin must later approve the account via
+ * adminApproveCaptain before it can receive orders.
+ *
+ * The onCaptainCreated trigger will also fire for profiles created here; it is not
+ * modified and continues its audit/notification behavior.
+ */
+export const adminCreateCaptain = onCall(
+  {region: "us-central1"},
+  async (request) => {
+    const service = new CaptainProvisioningServerService(
+      createAdminDatabaseAdapter(getFirestore()),
+      {
+        getUser: (uid) =>
+          getAuth().getUser(uid).then((userRecord) => ({
+            uid: userRecord.uid,
+            email: userRecord.email ?? null,
+            emailVerified: userRecord.emailVerified,
+          })),
+        createUser: (params) =>
+          getAuth().createUser(params).then((userRecord) => ({
+            uid: userRecord.uid,
+          })),
+      },
+      {
+        now: () => Date.now(),
+        sentinels: {
+          serverTimestamp: () => FieldValue.serverTimestamp(),
+          deleteField: () => FieldValue.delete(),
+          increment: (value: number) => FieldValue.increment(value),
+          arrayUnion: (...elements: unknown[]) =>
+            FieldValue.arrayUnion(...elements),
+        },
+      }
+    );
+
+    try {
+      return await service.createCaptain(
+        request.auth ?? undefined,
+        (request.data ?? {}) as Record<string, unknown>
+      );
     } catch (err) {
       throw mapError(err);
     }
