@@ -324,17 +324,61 @@ export class CaptainProvisioningServerService {
 
     if (reservedUid && previousEmail === email) {
       // Recover an existing Auth user at the reserved UID (in-progress/failed retries).
-      // getUser failures are NOT re-thrown here — they fall through to createUser,
-      // which either succeeds (uid doesn't really exist) or throws uid-already-exists,
-      // which is handled independently by the UID collision handler below.
+      // Only auth/user-not-found allows proceeding to createUser. Any other lookup
+      // failure is recorded as uid_lookup_failed and surfaced as an internal error.
+      // If getUser succeeds but the email differs, this is an intentional UID collision.
+      let lookupResult: {uid: string; email: string | null; emailVerified: boolean} | undefined;
+      let lookupError: unknown;
       try {
-        userRecord = await this.auth.getUser(reservedUid);
-        if (userRecord.email !== email) {
+        lookupResult = await this.auth.getUser(reservedUid);
+      } catch (err) {
+        lookupError = err;
+      }
+
+      if (lookupError) {
+        const authErrCode =
+          lookupError && typeof lookupError === "object" && "code" in lookupError
+            ? String((lookupError as {code?: unknown}).code)
+            : undefined;
+        if (authErrCode === "auth/user-not-found") {
+          // Fall through to createUser — the UID is free.
           userRecord = undefined;
+        } else {
+          // Any other lookup failure: record uid_lookup_failed and return internal error.
+          await idempotencyRef.set(
+            {
+              state: "failed",
+              error: "uid_lookup_failed",
+              updatedAt: this.effects.sentinels.serverTimestamp(),
+            },
+            {merge: true}
+          );
+          throw new DomainHttpsError(
+            "internal",
+            "تعذر التحقق من الحساب الحالي في المصادقة."
+          );
         }
-      } catch {
-        // user-not-found or any lookup failure: fall through to createUser.
-        userRecord = undefined;
+      } else if (lookupResult) {
+        // getUser succeeded — check whether the email matches.
+        if (lookupResult.email !== email) {
+          // Same UID but different email: intentional UID collision.
+          // This throw is outside any try/catch so it is never converted to
+          // uid_lookup_failed / internal.
+          await idempotencyRef.set(
+            {
+              state: "failed",
+              error: "uid_collision",
+              updatedAt: this.effects.sentinels.serverTimestamp(),
+            },
+            {merge: true}
+          );
+          throw new DomainHttpsError(
+            "already-exists",
+            "معرف المستخدم محجوز بالفعل لبريد إلكتروني مختلف."
+          );
+        }
+        // Same UID + same email: recover the existing Auth user (retry path).
+        userRecord = lookupResult;
       }
     }
 

@@ -727,10 +727,11 @@ describe("CaptainProvisioningServerService (adminCreateCaptain)", () => {
       assert.strictEqual(idempotencyDoc.state, "failed");
       assert.strictEqual(idempotencyDoc.error, "uid_collision");
 
-      // No duplicate Auth user created (createUser was attempted once and failed
-      // with uid-already-exists, then the collision handler rejected it).
+      // No duplicate Auth user created — the collision is detected in Phase 3
+      // via getUser (different email at the reserved UID), so createUser is never
+      // called for this path.
       assert.strictEqual(auth.count(), 1);
-      assert.strictEqual(auth.createUserCalls, 1);
+      assert.strictEqual(auth.createUserCalls, 0);
       const captainIds = [];
       for (const [path] of db.docs.entries()) {
         if (path.startsWith("captains/")) captainIds.push(path.split("/")[1]);
@@ -774,11 +775,21 @@ describe("CaptainProvisioningServerService (adminCreateCaptain)", () => {
         emailVerified: true,
         email: "admin@elbatalexpress.com",
       });
-      // Auth provider where getUser fails with a non-user-not-found error.
+      // Simulate the real sequence:
+      // 1. Phase 3 getUser returns auth/user-not-found → fall through to createUser.
+      // 2. createUser returns auth/uid-already-exists → collision handler runs.
+      // 3. The collision handler's getUser fails with an Auth error → uid_lookup_failed + internal.
+      let getUserCallCount = 0;
       const auth = {
         users: new Map(),
         createUserCalls: 0,
         async getUser() {
+          getUserCallCount++;
+          if (getUserCallCount === 1) {
+            // First call: UID not found → proceed to createUser.
+            throw Object.assign(new Error("auth user-not-found"), {code: "auth/user-not-found"});
+          }
+          // Second call (inside the uid-already-exists catch block): lookup failure.
           throw Object.assign(new Error("auth internal lookup failure"), {code: "auth/internal-error"});
         },
         async createUser() {
@@ -797,10 +808,22 @@ describe("CaptainProvisioningServerService (adminCreateCaptain)", () => {
         "internal"
       );
 
+      // Both getUser calls should have happened (Phase 3 + collision handler).
+      assert.strictEqual(getUserCallCount, 2);
+      // createUser was attempted once and failed with uid-already-exists.
+      assert.strictEqual(auth.createUserCalls, 1);
+
       // Idempotency record must reflect uid_lookup_failed.
       const idempotencyDoc = db.getDocData(`idempotency_keys/admin_create_captain:admin_1:lookup_fail_key_1`);
       assert.strictEqual(idempotencyDoc.state, "failed");
       assert.strictEqual(idempotencyDoc.error, "uid_lookup_failed");
+
+      // No captain profile created — the lookup was unreliable.
+      const captainIds = [];
+      for (const [path] of db.docs.entries()) {
+        if (path.startsWith("captains/")) captainIds.push(path.split("/")[1]);
+      }
+      assert.strictEqual(captainIds.length, 0);
     });
   });
 

@@ -6,7 +6,7 @@ import {initializeApp as clientInitApp} from 'firebase/app';
 import {getAuth, connectAuthEmulator, signInWithEmailAndPassword, signOut} from 'firebase/auth';
 import {getFunctions, connectFunctionsEmulator, httpsCallable} from 'firebase/functions';
 
-const PROJECT_ID = 'demo-el-batal-express';
+const PROJECT_ID = 'demo-elbatal-express';
 
 console.log(`Firebase Emulator integration test — project: ${PROJECT_ID}`);
 console.log(`Auth emulator: 127.0.0.1:9099 | Firestore emulator: 127.0.0.1:8085 | Functions emulator: 127.0.0.1:5001`);
