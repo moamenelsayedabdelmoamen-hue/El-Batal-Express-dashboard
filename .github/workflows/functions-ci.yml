@@ -51,7 +51,7 @@ jobs:
       # Deploy the notification callable and order-dispatch functions only after all tests pass on main.
       - name: Authenticate to Google Cloud
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_EL_BATAL_EXPRESS_956AE }}
       - name: Deploy captain notification and order dispatch Cloud Functions
