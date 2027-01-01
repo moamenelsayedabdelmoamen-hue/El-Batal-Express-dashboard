@@ -56,7 +56,7 @@ function orderMerchantId(data: Data): string {
 function orderStatus(data: Data): "completed" | "cancelled" | "pending" {
   const status = firstString(data, ["status", "order_status", "orderStatus", "state"])
     .toLowerCase()
-    .replace(/[\\s-]+/g, "_");
+    .replace(/[\s-]+/g, "_");
   if ([
     "delivered", "completed", "complete", "done",
     "تم_التسليم", "تم_التوصيل", "مكتمل", "مكتملة",

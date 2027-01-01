@@ -37,6 +37,27 @@ test("merchant report counts merchant states and matches orders by canonical mer
   });
 });
 
+test("merchant report normalizes multi-word statuses (e.g. 'merchant cancelled' is not pending)", () => {
+  const result = buildMerchantReport("2026-12-30", [
+    {id: "m1", data: {name: "متجر ألف", isActive: true}},
+  ], {
+    orders: [
+      {id: "o1", data: {merchantId: "m1", status: "merchant cancelled"}},
+      {id: "o2", data: {merchantId: "m1", status: "new  order"}},
+      {id: "o3", data: {merchantId: "m1", status: "Delivered"}},
+    ],
+    uniqueOrderCount: 3,
+    firestoreDocumentsRead: 3,
+  });
+
+  assert.equal(result.merchants[0].totalOrders, 3);
+  assert.equal(result.merchants[0].cancelledOrders, 1);
+  assert.equal(result.merchants[0].completedOrders, 1);
+  assert.equal(result.merchants[0].pendingOrders, 1);
+  assert.equal(result.ordersMatchedToMerchant, 3);
+  assert.equal(result.ordersWithoutKnownMerchant, 0);
+});
+
 test("merchant report deduplicates merchant documents and does not attribute orphan orders", () => {
   const result = buildMerchantReport("2026-12-30", [
     {id: "m1", data: {name: "Merchant One"}},

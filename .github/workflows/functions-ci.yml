@@ -48,6 +48,9 @@ jobs:
       - name: Run Captain Provisioning Emulator integration test
         run: firebase emulators:exec --only auth,functions,firestore --project demo-elbatal-express "functions/node_modules/.bin/tsx functions/test/captainProvisioningEmulator.integration.ts"
 
+      - name: Run Reports Emulator integration test
+        run: firebase emulators:exec --only auth,functions,firestore --project demo-elbatal-express "functions/node_modules/.bin/tsx functions/test/reportsEmulator.integration.ts"
+
       # Deploy the notification callable and order-dispatch functions only after all tests pass on main.
       - name: Authenticate to Google Cloud
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
