@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.OrderServerService = exports.EXCLUSION_RESET_MS = exports.OFFER_WINDOW_SECONDS = exports.OFFER_WINDOW_MS = void 0;
+exports.OrderServerService = exports.MAX_EXCLUSION_RESETS = exports.EXCLUSION_RESET_MS = exports.OFFER_WINDOW_SECONDS = exports.OFFER_WINDOW_MS = void 0;
 exports.isNonEmptyTruthy = isNonEmptyTruthy;
 const types_js_1 = require("./types.js");
 const shifts_js_1 = require("./shifts.js");
@@ -12,6 +12,12 @@ exports.OFFER_WINDOW_SECONDS = 60;
  * are offered the order again; otherwise a lone captain's missed offer strands it forever.
  */
 exports.EXCLUSION_RESET_MS = 3 * 60000;
+/**
+ * Give a stranded order one delayed retry after all eligible captains time out.
+ * Further retries require an explicit admin action or a new eligibility-triggered
+ * dispatch; this prevents an unchanged captain pool from being re-offered forever.
+ */
+exports.MAX_EXCLUSION_RESETS = 1;
 const ACTIVE_CAPTAIN_FIELDS = [
     "captainId",
     "driverId",
@@ -60,7 +66,7 @@ class OrderServerService {
         const orderRef = this.db.collection("orders").doc(orderId);
         const s = this.effects.sentinels;
         return this.db.runTransaction(async (tx) => {
-            var _a, _b, _c, _d, _e, _f, _g;
+            var _a, _b, _c, _d, _e, _f, _g, _h, _j;
             const [orderSnap, captainSnap, conflictId] = await Promise.all([
                 tx.get(orderRef),
                 tx.get(captainRef),
@@ -147,6 +153,9 @@ class OrderServerService {
             }
             const captainName = (0, validators_js_1.readString)(captainData, "fullName", "name");
             const captainPhone = (0, validators_js_1.readString)(captainData, "phone", "phoneNumber");
+            // Keep the captain photo on the order itself so the Merchant app can render it
+            // without a second captain-document lookup. Storage paths are supported by clients.
+            const captainPhotoUrl = (0, validators_js_1.readString)(captainData, "profileImageUrl", "photoUrl", "imageUrl", "personalImageUrl", "profileImagePath", "personalImage", "avatarUri");
             const createdAtMs = (0, validators_js_1.parseTimestampMs)((_g = (_f = order.createdAt) !== null && _f !== void 0 ? _f : order.created_at) !== null && _g !== void 0 ? _g : order.timestamp);
             const searchSeconds = createdAtMs > 0 && nowMs >= createdAtMs
                 ? Math.max(1, Math.round((nowMs - createdAtMs) / 1000))
@@ -160,8 +169,18 @@ class OrderServerService {
                 captainUid: uid,
                 captainName,
                 captainPhone,
+                captainPhotoUrl,
                 offeredCaptainId: null,
                 offerExpiresAt: null,
+                dispatchHistory: s.arrayUnion({
+                    eventId: `accepted:${Number((_h = order.offerGeneration) !== null && _h !== void 0 ? _h : 0) || 0}:${uid}`,
+                    type: "accepted",
+                    captainId: uid,
+                    captainName,
+                    captainPhone,
+                    offerGeneration: Number((_j = order.offerGeneration) !== null && _j !== void 0 ? _j : 0) || 0,
+                    occurredAtMs: nowMs,
+                }),
                 eligibleCaptainIds: s.deleteField(),
                 acceptedAt: s.serverTimestamp(),
                 assignedAt: s.serverTimestamp(),
@@ -177,7 +196,7 @@ class OrderServerService {
                 currentOrderId: orderId,
                 activeMerchantId: merchantId,
                 currentMerchantId: merchantId,
-                captainPhotoUrl: (0, validators_js_1.readString)(captainData, "profileImageUrl", "photoUrl", "imageUrl", "personalImageUrl"),
+                captainPhotoUrl,
                 activeOfferOrderId: null,
                 activeOfferGeneration: null,
                 activeOfferExpiresAt: null,
@@ -325,7 +344,7 @@ class OrderServerService {
         const orderRef = this.db.collection("orders").doc(orderId);
         const s = this.effects.sentinels;
         return this.db.runTransaction(async (tx) => {
-            var _a;
+            var _a, _b, _c, _d;
             const orderSnap = await tx.get(orderRef);
             if (!orderSnap.exists) {
                 throw new types_js_1.DomainHttpsError("not-found", "الطلب غير موجود أو تم حذفه.");
@@ -337,6 +356,10 @@ class OrderServerService {
             }
             const status = (0, validators_js_1.readNormalizedOrderStatus)(order);
             const allowedStatuses = new Set([
+                "arrived_at_merchant",
+                "at_store",
+                "arrived",
+                "arrived_store",
                 "picked_up",
                 "order_data_entered",
                 "data_entered",
@@ -344,8 +367,15 @@ class OrderServerService {
                 "awaiting_merchant_confirmation",
                 "awaiting_confirmation",
             ]);
-            if (!allowedStatuses.has(status)) {
-                throw new types_js_1.DomainHttpsError("failed-precondition", "حالة الطلب الحالية لا تسمح برفع بيانات العميل والإيصال.");
+            // Older clients or dashboard updates may leave the visible status at
+            // accepted/assigned after the server has already recorded the captain's
+            // arrival. Permit that legacy state only when the server-owned arrival
+            // timestamp proves the pickup stage was reached.
+            const hasServerRecordedArrival = (0, validators_js_1.parseTimestampMs)((_d = (_c = (_b = order.arrivedAtMerchantAt) !== null && _b !== void 0 ? _b : order.arrivedAtStoreTimestamp) !== null && _c !== void 0 ? _c : order.arrived_at_merchant_at) !== null && _d !== void 0 ? _d : order.arrived_at_store_timestamp) > 0;
+            const isAcceptedAfterArrival = (status === "accepted" || status === "assigned") &&
+                hasServerRecordedArrival;
+            if (!allowedStatuses.has(status) && !isAcceptedAfterArrival) {
+                throw new types_js_1.DomainHttpsError("failed-precondition", `حالة الطلب الحالية (${status || "غير محددة"}) لا تسمح برفع بيانات العميل والإيصال.`);
             }
             const updateFields = {
                 receiptImagePath,
@@ -354,9 +384,13 @@ class OrderServerService {
                 receiptUploadedBy: uid,
                 receiptUploadedAt: s.serverTimestamp(),
                 receiptSubmittedAt: s.serverTimestamp(),
+                customerDetailsSubmitted: true,
+                customerDetailsSubmittedAt: s.serverTimestamp(),
+                customerDetailsSubmittedBy: uid,
                 notes,
                 status: "awaiting_merchant_confirmation",
                 merchantConfirmed: false,
+                customerDetailsConfirmed: false,
                 rejectionReason: s.deleteField(),
                 updatedAt: s.serverTimestamp(),
             };
@@ -388,20 +422,24 @@ class OrderServerService {
         const uid = requireAuthUid(authUid);
         const orderId = (0, validators_js_1.requireValidOrderId)((_a = data === null || data === void 0 ? void 0 : data.orderId) !== null && _a !== void 0 ? _a : data === null || data === void 0 ? void 0 : data.rawOrderId);
         const nowMs = this.effects.now();
-        const dayKey = (0, shifts_js_1.getCairoTimeContext)(nowMs).dayKey;
+        const timeContext = (0, shifts_js_1.getCairoTimeContext)(nowMs);
+        const dayKey = timeContext.dayKey;
+        const monthKey = timeContext.monthKey;
         const orderRef = this.db.collection("orders").doc(orderId);
         const captainRef = this.db.collection("captains").doc(uid);
         const txDocRef = captainRef
             .collection("transactions")
             .doc(`delivery_${orderId}`);
         const dailyWalletRef = captainRef.collection("daily_wallets").doc(dayKey);
+        const monthlyWalletRef = captainRef.collection("monthly_wallets").doc(monthKey);
         const s = this.effects.sentinels;
         return this.db.runTransaction(async (tx) => {
-            var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k;
-            const [orderSnap, captainSnap, existingLedgerSnap] = await Promise.all([
+            var _a, _b, _c, _d, _e, _f, _g, _h, _j;
+            const [orderSnap, captainSnap, existingLedgerSnap, monthlyWalletSnap] = await Promise.all([
                 tx.get(orderRef),
                 tx.get(captainRef),
                 tx.get(txDocRef),
+                tx.get(monthlyWalletRef),
             ]);
             if (!orderSnap.exists) {
                 throw new types_js_1.DomainHttpsError("not-found", "الطلب غير موجود أو تم حذفه.");
@@ -410,12 +448,11 @@ class OrderServerService {
                 throw new types_js_1.DomainHttpsError("permission-denied", "هذا الحساب غير مسجل ككابتن في النظام.");
             }
             const order = (_a = orderSnap.data()) !== null && _a !== void 0 ? _a : {};
-            const captain = (_b = captainSnap.data()) !== null && _b !== void 0 ? _b : {};
             const assignedUid = (0, validators_js_1.extractOrderCaptainUid)(order);
             if (!assignedUid || assignedUid !== uid) {
                 throw new types_js_1.DomainHttpsError("permission-denied", "غير مصرح: هذا الطلب غير مسند إلى حسابك.");
             }
-            const grossFee = (_c = (0, validators_js_1.readNumber)(order, "deliveryFee", "delivery_fee", "shippingFee", "fee")) !== null && _c !== void 0 ? _c : 0;
+            const grossFee = (_b = (0, validators_js_1.readNumber)(order, "deliveryFee", "delivery_fee", "shippingFee", "fee")) !== null && _b !== void 0 ? _b : 0;
             const effectiveStatus = (0, validators_js_1.resolveEffectiveOrderStatus)(order);
             // Idempotency guard: if transaction ledger or delivered status already exists,
             // return recorded values without incrementing balances or counters a second time.
@@ -423,10 +460,10 @@ class OrderServerService {
                 effectiveStatus === "delivered" ||
                 effectiveStatus === "completed" ||
                 effectiveStatus === "done") {
-                const ledger = (_d = existingLedgerSnap.data()) !== null && _d !== void 0 ? _d : {};
-                const recordedAmount = (_f = (_e = (0, validators_js_1.readNumber)(ledger, "amount")) !== null && _e !== void 0 ? _e : (0, validators_js_1.readNumber)(order, "captainEarning")) !== null && _f !== void 0 ? _f : grossFee;
-                const recordedGross = (_g = (0, validators_js_1.readNumber)(ledger, "grossDeliveryFee")) !== null && _g !== void 0 ? _g : grossFee;
-                const recordedCommission = (_j = (_h = (0, validators_js_1.readNumber)(ledger, "platformCommission")) !== null && _h !== void 0 ? _h : (0, validators_js_1.readNumber)(order, "platformCommission")) !== null && _j !== void 0 ? _j : 0;
+                const ledger = (_c = existingLedgerSnap.data()) !== null && _c !== void 0 ? _c : {};
+                const recordedAmount = (_e = (_d = (0, validators_js_1.readNumber)(ledger, "amount")) !== null && _d !== void 0 ? _d : (0, validators_js_1.readNumber)(order, "captainEarning")) !== null && _e !== void 0 ? _e : grossFee;
+                const recordedGross = (_f = (0, validators_js_1.readNumber)(ledger, "grossDeliveryFee")) !== null && _f !== void 0 ? _f : grossFee;
+                const recordedCommission = (_h = (_g = (0, validators_js_1.readNumber)(ledger, "platformCommission")) !== null && _g !== void 0 ? _g : (0, validators_js_1.readNumber)(order, "platformCommission")) !== null && _h !== void 0 ? _h : 0;
                 const recordedDay = (0, validators_js_1.readString)(ledger, "dayKey") || dayKey;
                 return {
                     success: true,
@@ -450,10 +487,10 @@ class OrderServerService {
             if (grossFee <= 0) {
                 throw new types_js_1.DomainHttpsError("failed-precondition", "قيمة توصيل الطلب على الخادم غير صالحة لإتمام التسوية المالية.");
             }
-            const rawRate = (_k = (0, validators_js_1.readNumber)(captain, "commissionRate")) !== null && _k !== void 0 ? _k : 0;
-            const commissionRate = rawRate > 0 && rawRate < 1 ? rawRate : 0;
-            const platformCommission = Math.round(grossFee * commissionRate * 100) / 100;
-            const earnedAmount = Math.round((grossFee - platformCommission) * 100) / 100;
+            // Platform commission is currently disabled: captains receive the full
+            // delivery fee. Keep the persisted commission field at zero for new settlements.
+            const platformCommission = 0;
+            const earnedAmount = Math.round(grossFee * 100) / 100;
             const orderNumber = (0, validators_js_1.readString)(order, "orderNumber", "order_number") || orderId;
             const merchantId = (0, validators_js_1.readString)(order, "merchantId", "restaurantId", "storeId");
             tx.update(orderRef, {
@@ -478,6 +515,7 @@ class OrderServerService {
                 amount: earnedAmount,
                 currency: "EGP",
                 dayKey,
+                monthKey,
                 createdAt: s.serverTimestamp(),
             });
             tx.update(captainRef, {
@@ -499,6 +537,16 @@ class OrderServerService {
                 captainId: uid,
                 totalEarnings: s.increment(earnedAmount),
                 deliveredOrdersCount: s.increment(1),
+                updatedAt: s.serverTimestamp(),
+            }, { merge: true });
+            const existingMonthlyWallet = (_j = monthlyWalletSnap.data()) !== null && _j !== void 0 ? _j : {};
+            tx.set(monthlyWalletRef, {
+                monthKey,
+                captainId: uid,
+                totalEarnings: s.increment(earnedAmount),
+                deliveredOrdersCount: s.increment(1),
+                status: existingMonthlyWallet.status || "open",
+                openedAt: existingMonthlyWallet.openedAt || s.serverTimestamp(),
                 updatedAt: s.serverTimestamp(),
             }, { merge: true });
             return {
@@ -617,14 +665,18 @@ class OrderServerService {
             throw new types_js_1.DomainHttpsError("failed-precondition", "ملف التاجر أو سجل الاشتراك غير موجود؛ لا يمكن توزيع الطلب.");
         }
         (0, validators_js_1.assertMerchantAndSubscriptionValid)(merchantId, mData, sSnap.data(), nowMs);
+        const requestedUid = typeof requestedCaptainId === "string" && requestedCaptainId.trim()
+            ? requestedCaptainId.trim()
+            : (0, validators_js_1.readString)(preOrder, "requestedCaptainId");
         const excludedSet = new Set([
             ...(0, validators_js_1.readStringList)(preOrder.excludedCaptainIds),
             ...(0, validators_js_1.readStringList)(preOrder.timedOutCaptainIds),
         ]);
-        const allCandidates = await this.findNearestEligibleCaptains(preOrder, excludedSet, nowMs);
-        const requestedUid = typeof requestedCaptainId === "string" && requestedCaptainId.trim()
-            ? requestedCaptainId.trim()
-            : (0, validators_js_1.readString)(preOrder, "requestedCaptainId");
+        // An explicit admin choice may retry a previously timed-out captain, but it
+        // still passes every operational eligibility check in findNearestEligibleCaptains.
+        // Automatic dispatch continues to honor both exclusion lists.
+        const candidateExclusions = requestedUid ? new Set() : excludedSet;
+        const allCandidates = await this.findNearestEligibleCaptains(preOrder, candidateExclusions, nowMs);
         const candidates = requestedUid
             ? allCandidates.filter((candidate) => candidate.uid === requestedUid)
             : allCandidates;
@@ -718,7 +770,7 @@ class OrderServerService {
                 activeOfferExpiresAt: offerExpiresAtMs,
                 updatedAt: s.serverTimestamp(),
             });
-            tx.update(orderRef, {
+            const orderUpdate = {
                 status: "pending",
                 dispatchStatus: "offered",
                 offeredCaptainId: selectedCandidate.uid,
@@ -726,10 +778,29 @@ class OrderServerService {
                 offerSentAt: s.serverTimestamp(),
                 offerExpiresAt: offerExpiresAtMs,
                 offerGeneration: nextGen,
+                dispatchHistory: s.arrayUnion({
+                    eventId: `offer:${nextGen}`,
+                    type: "offered",
+                    captainId: selectedCandidate.uid,
+                    captainName: selectedCandidate.name,
+                    captainPhone: selectedCandidate.phone,
+                    offerGeneration: nextGen,
+                    occurredAtMs: nowMs,
+                    offerExpiresAtMs,
+                }),
                 eligibleCaptainIds: s.deleteField(),
                 requestedCaptainId: s.deleteField(),
                 updatedAt: s.serverTimestamp(),
-            });
+            };
+            if (requestedUid) {
+                // A manual retry is an explicit override for this captain only. Keep
+                // every other captain's exclusion history intact.
+                orderUpdate.excludedCaptainIds = (0, validators_js_1.readStringList)(latest.excludedCaptainIds)
+                    .filter((uid) => uid !== selectedCandidate.uid);
+                orderUpdate.timedOutCaptainIds = (0, validators_js_1.readStringList)(latest.timedOutCaptainIds)
+                    .filter((uid) => uid !== selectedCandidate.uid);
+            }
+            tx.update(orderRef, orderUpdate);
             selectedOfferPayload = this.buildOfferFcmPayload(orderId, latest, selectedCandidate, offerExpiresAtMs, nextGen);
             taskPayload = {
                 orderId,
@@ -1015,6 +1086,15 @@ class OrderServerService {
                     timedOutCaptainIds: rotationReason === "expired"
                         ? s.arrayUnion(timedOutCaptainId)
                         : (_g = latest.timedOutCaptainIds) !== null && _g !== void 0 ? _g : [],
+                    dispatchHistory: s.arrayUnion({
+                        eventId: `${rotationReason}:${currentGen}`,
+                        type: rotationReason,
+                        captainId: timedOutCaptainId,
+                        captainName: (0, validators_js_1.readString)(latest, "offeredCaptainName") || (0, validators_js_1.readString)(oldCaptainData, "fullName", "name"),
+                        captainPhone: (0, validators_js_1.readString)(oldCaptainData, "phone", "phoneNumber"),
+                        offerGeneration: currentGen,
+                        occurredAtMs: nowMs,
+                    }),
                     updatedAt: s.serverTimestamp(),
                 });
                 return { status: "no_captains_available", orderId };
@@ -1043,6 +1123,24 @@ class OrderServerService {
                 offerSentAt: s.serverTimestamp(),
                 offerExpiresAt: offerExpiresAtMs,
                 offerGeneration: nextGen,
+                dispatchHistory: s.arrayUnion({
+                    eventId: `${rotationReason}:${currentGen}`,
+                    type: rotationReason,
+                    captainId: timedOutCaptainId,
+                    captainName: (0, validators_js_1.readString)(latest, "offeredCaptainName") || (0, validators_js_1.readString)(oldCaptainData, "fullName", "name"),
+                    captainPhone: (0, validators_js_1.readString)(oldCaptainData, "phone", "phoneNumber"),
+                    offerGeneration: currentGen,
+                    occurredAtMs: nowMs,
+                }, {
+                    eventId: `offer:${nextGen}`,
+                    type: "offered",
+                    captainId: reservedNextCandidate.uid,
+                    captainName: reservedNextCandidate.name,
+                    captainPhone: reservedNextCandidate.phone,
+                    offerGeneration: nextGen,
+                    occurredAtMs: nowMs,
+                    offerExpiresAtMs,
+                }),
                 eligibleCaptainIds: s.deleteField(),
                 excludedCaptainIds: s.arrayUnion(timedOutCaptainId),
                 updatedAt: s.serverTimestamp(),
@@ -1264,7 +1362,7 @@ exports.OrderServerService = OrderServerService;
  * @return {boolean} Whether the exclusions should be cleared and the order re-dispatched.
  */
 function isExclusionResetDue(order, nowMs) {
-    var _a, _b;
+    var _a, _b, _c;
     if (String((_a = order.dispatchStatus) !== null && _a !== void 0 ? _a : "").toLowerCase() !== "no_captains_available")
         return false;
     if (order.dispatchAuthority !== "dashboard_functions")
@@ -1279,7 +1377,9 @@ function isExclusionResetDue(order, nowMs) {
     ];
     if (excluded.length === 0)
         return false;
-    const sinceMs = Number((_b = order.noCaptainsSinceMs) !== null && _b !== void 0 ? _b : 0) || (0, validators_js_1.parseTimestampMs)(order.updatedAt);
+    if ((Number((_b = order.exclusionResetCount) !== null && _b !== void 0 ? _b : 0) || 0) >= exports.MAX_EXCLUSION_RESETS)
+        return false;
+    const sinceMs = Number((_c = order.noCaptainsSinceMs) !== null && _c !== void 0 ? _c : 0) || (0, validators_js_1.parseTimestampMs)(order.updatedAt);
     return sinceMs > 0 && nowMs - sinceMs >= exports.EXCLUSION_RESET_MS;
 }
 function requireAuthUid(authUid) {

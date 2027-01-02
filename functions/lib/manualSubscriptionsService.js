@@ -1541,6 +1541,7 @@ class ManualSubscriptionsServerService {
      * Writes subscriptions/{uid} and merchants/{uid} atomically using official server package settings.
      */
     async manageMerchantSubscription(authContext, data) {
+        var _a;
         const admin = await this.requireAdmin(authContext);
         const operation = (0, validators_js_1.readString)(data, "operation").toLowerCase() || "upsert";
         const merchantId = (0, validators_js_1.readString)(data, "merchantId", "restaurantId");
@@ -1573,7 +1574,7 @@ class ManualSubscriptionsServerService {
             : null;
         const merchantAuditKey = (0, node_crypto_1.createHash)("sha256").update(merchantId).digest("hex").slice(0, 20);
         const auditRef = this.db.collection("operation_logs").doc("admin_subscription_" + merchantAuditKey + "_" + nowMs);
-        return this.db.runTransaction(async (tx) => {
+        const result = await this.db.runTransaction(async (tx) => {
             var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x;
             const [merchantSnap, subscriptionSnap, settingsSnap, restaurantSnap, legacySnap, idemSnap] = await Promise.all([
                 tx.get(merchantRef), tx.get(subscriptionRef), tx.get(settingsRef), tx.get(restaurantRef),
@@ -1588,6 +1589,7 @@ class ManualSubscriptionsServerService {
                     merchantId: (0, validators_js_1.readString)(prev, "merchantId") || merchantId,
                     status: (0, validators_js_1.readString)(prev, "status") || "active",
                     maxCaptains: (_b = (0, validators_js_1.readNumber)(prev, "maxCaptains")) !== null && _b !== void 0 ? _b : 0,
+                    planName: (0, validators_js_1.readString)(prev, "planName"),
                     startDate: (0, validators_js_1.readString)(prev, "startDate"),
                     endDate: (0, validators_js_1.readString)(prev, "endDate"),
                     subscriptionVersion: (_c = (0, validators_js_1.readNumber)(prev, "subscriptionVersion")) !== null && _c !== void 0 ? _c : 1,
@@ -1805,6 +1807,7 @@ class ManualSubscriptionsServerService {
                     operation,
                     status: nextStatus,
                     maxCaptains,
+                    planName,
                     startDate,
                     endDate,
                     subscriptionVersion: version,
@@ -1820,7 +1823,7 @@ class ManualSubscriptionsServerService {
                 createdAt: sentinels.serverTimestamp(),
             });
             return {
-                success: true, alreadyApplied: false, merchantId, status: nextStatus, maxCaptains, startDate, endDate,
+                success: true, alreadyApplied: false, merchantId, status: nextStatus, maxCaptains, planName, startDate, endDate,
                 subscriptionVersion: version,
                 message: operation === "renew" ?
                     "تم تجديد الاشتراك ومزامنة بيانات التاجر بنجاح." :
@@ -1829,6 +1832,51 @@ class ManualSubscriptionsServerService {
                         "تم تحديث حالة الاشتراك ومزامنة بيانات التاجر بنجاح.",
             };
         });
+        if (!result.alreadyApplied) {
+            const merchantSnap = await merchantRef.get();
+            const token = (0, validators_js_1.readString)((_a = merchantSnap.data()) !== null && _a !== void 0 ? _a : {}, "fcmToken", "pushToken").trim();
+            const eventType = result.status === "suspended" ? "subscription_suspended"
+                : result.status === "cancelled" ? "subscription_cancelled"
+                    : result.status === "expired" ? "subscription_expired"
+                        : result.status === "active" && operation === "renew" ? "subscription_renewed"
+                            : result.status === "active" && operation === "status" ? "subscription_reactivated"
+                                : result.status === "active" ? "subscription_approved" : "subscription_pending";
+            const title = eventType === "subscription_suspended" ? "تم إيقاف الاشتراك"
+                : eventType === "subscription_cancelled" ? "تم إلغاء الاشتراك"
+                    : eventType === "subscription_expired" ? "انتهى اشتراكك"
+                        : eventType === "subscription_renewed" ? "تم تجديد اشتراكك"
+                            : eventType === "subscription_reactivated" ? "تمت إعادة تفعيل اشتراكك"
+                                : eventType === "subscription_pending" ? "تم تحديث حالة الاشتراك"
+                                    : "تم تفعيل اشتراكك بنجاح";
+            const body = eventType === "subscription_suspended"
+                ? "أوقفت الإدارة اشتراكك مؤقتاً. افتح التطبيق لمعرفة التفاصيل."
+                : eventType === "subscription_cancelled"
+                    ? "تم إلغاء اشتراكك بواسطة الإدارة. تواصل مع الدعم إذا كنت تحتاج إلى مساعدة."
+                    : eventType === "subscription_expired"
+                        ? "انتهت صلاحية اشتراكك. يرجى مراجعة الباقات لتجديد الخدمة."
+                        : eventType === "subscription_renewed"
+                            ? `تم تجديد باقة "${result.planName || "البطل إكسبريس"}" حتى ${result.endDate}.`
+                            : eventType === "subscription_reactivated"
+                                ? `أعادت الإدارة تفعيل اشتراكك في باقة "${result.planName || "البطل إكسبريس"}".`
+                                : eventType === "subscription_pending"
+                                    ? "تم تحديث حالة اشتراكك. افتح التطبيق لمراجعة التفاصيل."
+                                    : `تم تفعيل باقة "${result.planName || "البطل إكسبريس"}" حتى ${result.endDate}.`;
+            const notificationId = `admin_subscription_${result.merchantId}_v${result.subscriptionVersion}`;
+            await merchantRef.collection("notifications").doc(notificationId).set({
+                id: notificationId, type: eventType, title, body,
+                merchantId: result.merchantId, status: result.status,
+                planName: result.planName || "", maxCaptains: result.maxCaptains,
+                endDate: result.endDate, isRead: false, createdAt: sentinels.serverTimestamp(),
+            }, { merge: true });
+            if (token) {
+                await this.effects.sendMerchantSubscriptionNotification({
+                    merchantId: result.merchantId, fcmToken: token, requestId: notificationId,
+                    eventType, title, body, planName: result.planName,
+                    maxCaptains: result.maxCaptains, dedupeKey: notificationId,
+                });
+            }
+        }
+        return result;
     }
     /**
      * Admin-only authoritative manual payment recording with idempotency protection.

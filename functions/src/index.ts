@@ -1,6 +1,6 @@
 import {initializeApp} from "firebase-admin/app";
 import {createHash, randomInt} from "node:crypto";
-import {getFirestore, FieldValue, GeoPoint} from "firebase-admin/firestore";
+import {getFirestore, FieldValue, GeoPoint, Firestore, Transaction} from "firebase-admin/firestore";
 import {getAuth} from "firebase-admin/auth";
 import {getStorage} from "firebase-admin/storage";
 import {getMessaging} from "firebase-admin/messaging";
@@ -3136,9 +3136,276 @@ export const onOrderCreatedDispatch = onDocumentCreated(
  */
 /**
  * Reverses a captain's delivery earning when an order document is deleted.
- * The deterministic delivery ledger is the source of truth; deleting it and
- * reversing the wallet aggregates in one transaction makes trigger retries safe.
+ *
+ * The reversal is durable and idempotent: a `wallet_reversal_events/{orderId}`
+ * marker is written in the same transaction as the balance changes, so trigger
+ * retries and duplicate deliveries cannot apply the same reversal twice. All
+ * reads happen before any write inside a single Firestore transaction.
+ *
+ * Captain `walletBalance` (and daily `balanceAtClose`/`closingBalance`) can
+ * never become negative. Any amount that cannot be applied because the wallet
+ * balance is insufficient is preserved as `unappliedAmount` on the reversal
+ * event for administrator reconciliation; it is NOT treated as captain debt.
+ * The original earning ledger is preserved for the audit trail.
+ *
+ * Statuses:
+ *   - completed: balance fully reversed.
+ *   - reconciliation_required: captain missing, insufficient balance, or
+ *     pre-existing negative wallet balance; wallet changed as far as possible.
+ *   - invalid_ledger: ledger exists but is untrusted (wrong type/amount/orderId);
+ *     wallet not changed, ledger preserved for audit.
+ *   - missing_ledger: no trusted delivery ledger found for the order; wallet not
+ *     changed, no amount invented, recorded for manual reconciliation.
  */
+export async function reverseCaptainWalletInTransaction(
+  firestore: Firestore,
+  transaction: Transaction,
+  orderId: string,
+  captainId: string
+): Promise<void> {
+  const reversalRef = firestore.collection("wallet_reversal_events").doc(orderId);
+
+  // Idempotency guard: a durable reversal marker already exists for this order,
+  // so retries and duplicate trigger deliveries are no-ops.
+  const reversalSnapshot = await transaction.get(reversalRef);
+  if (reversalSnapshot.exists) return;
+
+  // No valid captain reference: record a durable audit event without touching
+  // any wallet or aggregate. Idempotent via the marker.
+  if (!captainId) {
+    await transaction.set(reversalRef, {
+      orderId,
+      captainId: null,
+      status: "missing_captain_reference",
+      appliedWalletAmount: 0,
+      unappliedAmount: 0,
+      amountKnown: false,
+      missingCaptainReference: true,
+      reconciliationReason: "order_has_no_valid_captain_reference",
+      createdAt: FieldValue.serverTimestamp(),
+    }, {merge: true});
+    logger.error("Deleted order has no valid captain reference; wallet was not changed.", {
+      orderId,
+    });
+    return;
+  }
+
+  const captainRef = firestore.collection("captains").doc(captainId);
+  const ledgerRef = captainRef.collection("transactions").doc("delivery_" + orderId);
+  const ledgerSnapshot = await transaction.get(ledgerRef);
+  if (!ledgerSnapshot.exists) {
+    // No trusted delivery ledger exists for this deleted order. Do not invent an
+    // amount, do not change any balance, and do not delete anything. Record a
+    // durable missing_ledger event so an administrator can reconcile manually.
+    // The marker makes retries idempotent: subsequent deliveries are no-ops.
+    await transaction.set(reversalRef, {
+      orderId,
+      captainId,
+      // لا يُسجل amount عند غياب السجل: لا يوجد مبلغ موثوق، ولا يُخترع صفر كقيمة فعلية.
+      currency: "EGP",
+      dayKey: "",
+      monthKey: "",
+      status: "missing_ledger",
+      appliedWalletAmount: 0,
+      unappliedAmount: 0,
+      amountKnown: false,
+      missingLedger: true,
+      reconciliationReason: "missing_delivery_ledger",
+      createdAt: FieldValue.serverTimestamp(),
+    }, {merge: true});
+    logger.error("Deleted order has no captain delivery ledger; wallet was not changed.", {
+      orderId, captainId,
+    });
+    return;
+  }
+
+  const ledger = ledgerSnapshot.data() ?? {};
+  const amount = Number(ledger.amount);
+  const currency = typeof ledger.currency === "string" ? ledger.currency : "EGP";
+  const dayKey = typeof ledger.dayKey === "string" ? ledger.dayKey : "";
+  const monthKey = typeof ledger.monthKey === "string"
+    ? ledger.monthKey
+    : (dayKey ? dayKey.slice(0, 7) : "");
+
+  // Validate the trusted ledger before any balance change.
+  if (
+    ledger.type !== "delivery_earning" ||
+    ledger.orderId !== orderId ||
+    !Number.isFinite(amount) ||
+    amount <= 0
+  ) {
+    await transaction.set(reversalRef, {
+      orderId,
+      captainId,
+      amount,
+      currency,
+      dayKey,
+      monthKey,
+      status: "invalid_ledger",
+      appliedWalletAmount: 0,
+      unappliedAmount: 0,
+      reconciliationReason: "invalid_or_missing_ledger_fields",
+      createdAt: FieldValue.serverTimestamp(),
+    }, {merge: true});
+    logger.error("Deleted order has an invalid captain delivery ledger; wallet was not changed.", {
+      orderId, captainId, ledgerType: ledger.type,
+    });
+    return;
+  }
+
+  const dailyWalletRef = dayKey
+    ? captainRef.collection("daily_wallets").doc(dayKey)
+    : undefined;
+  const monthlyWalletRef = monthKey
+    ? captainRef.collection("monthly_wallets").doc(monthKey)
+    : undefined;
+  const [captainSnapshot, dailyWalletSnapshot, monthlyWalletSnapshot] = await Promise.all([
+    transaction.get(captainRef),
+    dailyWalletRef ? transaction.get(dailyWalletRef) : Promise.resolve(undefined),
+    monthlyWalletRef ? transaction.get(monthlyWalletRef) : Promise.resolve(undefined),
+  ]);
+
+  const missingReasons: string[] = [];
+  let appliedWalletAmount = 0;
+  let unappliedAmount = amount;
+  let newWalletBalance = 0;
+  let captainBalanceAnomaly = false;
+  let captainUpdated = false;
+
+  if (captainSnapshot.exists) {
+    const captain = captainSnapshot.data() ?? {};
+    const currentBalance = Number(captain.walletBalance ?? 0);
+    const currentOrders = Number(captain.totalOrdersCount ?? 0);
+    const sanitizedBalance = Number.isFinite(currentBalance) ? currentBalance : 0;
+    // Normalize a pre-existing negative balance to zero and record the anomaly.
+    if (sanitizedBalance < 0) {
+      captainBalanceAnomaly = true;
+    }
+    appliedWalletAmount = Math.min(Math.max(0, sanitizedBalance), amount);
+    unappliedAmount = amount - appliedWalletAmount;
+    newWalletBalance = Math.max(0, sanitizedBalance - amount);
+    transaction.update(captainRef, {
+      walletBalance: newWalletBalance,
+      totalOrdersCount: Math.max(0, (Number.isFinite(currentOrders) ? currentOrders : 0) - 1),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    captainUpdated = true;
+  } else {
+    missingReasons.push("captain_document_missing");
+  }
+
+  // Daily wallet aggregate: never fabricate history, never go negative.
+  let dailyUpdated = false;
+  if (dailyWalletRef && dailyWalletSnapshot?.exists) {
+    const daily = dailyWalletSnapshot.data() ?? {};
+    const dailyUpdate: Record<string, unknown> = {
+      totalEarnings: Math.max(0, (Number(daily.totalEarnings) || 0) - amount),
+      deliveredOrdersCount: Math.max(0, (Number(daily.deliveredOrdersCount) || 0) - 1),
+      updatedAt: FieldValue.serverTimestamp(),
+    };
+    for (const field of ["balanceAtClose", "closingBalance"]) {
+      if (typeof daily[field] === "number") {
+        // Reverse the earning from the historical close balance, but never
+        // let it go negative (a reversed earning is not captain debt).
+        dailyUpdate[field] = Math.max(0, daily[field] - amount);
+      }
+    }
+    transaction.update(dailyWalletRef, dailyUpdate);
+    dailyUpdated = true;
+  } else if (dayKey) {
+    // Missing aggregate is not a reversal failure: we never fabricate history.
+  }
+
+  // Monthly wallet aggregate: never fabricate history, never go negative.
+  let monthlyUpdated = false;
+  if (monthlyWalletRef && monthlyWalletSnapshot?.exists) {
+    const monthly = monthlyWalletSnapshot.data() ?? {};
+    const monthlyUpdate: Record<string, unknown> = {
+      totalEarnings: Math.max(0, (Number(monthly.totalEarnings) || 0) - amount),
+      deliveredOrdersCount: Math.max(0, (Number(monthly.deliveredOrdersCount) || 0) - 1),
+      updatedAt: FieldValue.serverTimestamp(),
+      lastCorrectionAt: FieldValue.serverTimestamp(),
+    };
+    // Keep the persisted archive snapshot aligned when a deleted order is
+    // reversed after month close; the original month remains the correction target.
+    if (typeof monthly.archivedTotalEarnings === "number") {
+      monthlyUpdate.archivedTotalEarnings = Math.max(
+        0,
+        monthly.archivedTotalEarnings - amount
+      );
+    }
+    if (typeof monthly.archivedDeliveredOrdersCount === "number") {
+      monthlyUpdate.archivedDeliveredOrdersCount = Math.max(
+        0,
+        monthly.archivedDeliveredOrdersCount - 1
+      );
+    }
+    transaction.update(monthlyWalletRef, monthlyUpdate);
+    monthlyUpdated = true;
+  } else if (monthKey) {
+    // Missing aggregate is not a reversal failure: we never fabricate history.
+  }
+
+  // Determine reversal status.
+  const reasons = [...missingReasons];
+  if (captainBalanceAnomaly) reasons.push("preexisting_negative_wallet_balance");
+  if (unappliedAmount > 0) reasons.push("insufficient_wallet_balance");
+
+  let status: "completed" | "reconciliation_required" | "invalid_ledger" | "missing_ledger" = "completed";
+  if (!captainUpdated) status = "reconciliation_required";
+  else if (unappliedAmount > 0) status = "reconciliation_required";
+
+    // Durable reversal marker. Written in the same transaction as the balance
+    // changes so retries cannot apply the reversal twice. The original earning
+    // ledger is archived inside this event (originalLedger) and then deleted
+    // atomically in the same transaction, so the archive is guaranteed complete
+    // before the active ledger is removed. The dashboard cannot double-count the
+    // earning because the active `delivery_{orderId}` ledger no longer exists.
+    const originalLedger: Record<string, unknown> = {};
+    for (const field of [
+      "orderId", "captainId", "type", "amount", "currency",
+      "dayKey", "monthKey", "grossDeliveryFee", "platformCommission",
+      "createdAt", "orderNumber", "merchantId",
+    ]) {
+      if (ledger[field] !== undefined) {
+        originalLedger[field] = ledger[field];
+      }
+    }
+
+    const reversalEvent: Record<string, unknown> = {
+      orderId,
+      captainId,
+      amount,
+      currency,
+      dayKey,
+      monthKey,
+      status,
+      appliedWalletAmount,
+      unappliedAmount,
+      originalLedger,
+      captainMissing: !captainUpdated,
+      dailyMissing: !dailyUpdated && Boolean(dayKey),
+      monthlyMissing: !monthlyUpdated && Boolean(monthKey),
+      captainBalanceAnomaly,
+      createdAt: FieldValue.serverTimestamp(),
+    };
+  if (reasons.length > 0) {
+    reversalEvent.reconciliationReason = reasons.join("; ");
+  }
+  await transaction.set(reversalRef, reversalEvent, {merge: true});
+
+  // The original earning ledger is deleted only after its complete archive has
+  // been written to the reversal event in the same atomic transaction. This
+  // prevents the dashboard from double-counting the earning while preserving
+  // the full audit trail in wallet_reversal_events/{orderId}.
+  if (captainUpdated) {
+    transaction.delete(ledgerRef);
+  }
+  logger.info("Reversed captain delivery earning after order deletion.", {
+    orderId, captainId, amount, appliedWalletAmount, unappliedAmount, status, dayKey, monthKey,
+  });
+}
+
 export const onOrderDeletedReverseCaptainWallet = onDocumentDeleted(
   {document: "orders/{orderId}", region: "us-central1", retry: true},
   async (event) => {
@@ -3146,105 +3413,37 @@ export const onOrderDeletedReverseCaptainWallet = onDocumentDeleted(
     if (!order) return;
 
     const captainId = extractOrderCaptainUid(order);
-    if (!captainId) return;
-
     const orderId = event.params.orderId;
     const firestore = getFirestore();
-    const captainRef = firestore.collection("captains").doc(captainId);
-    const ledgerRef = captainRef.collection("transactions").doc("delivery_" + orderId);
+    const reversalRef = firestore.collection("wallet_reversal_events").doc(orderId);
 
     await firestore.runTransaction(async (transaction) => {
-      const ledgerSnapshot = await transaction.get(ledgerRef);
-      if (!ledgerSnapshot.exists) return;
+      // Idempotency guard: a durable reversal marker already exists for this order,
+      // so retries and duplicate trigger deliveries are no-ops.
+      const reversalSnapshot = await transaction.get(reversalRef);
+      if (reversalSnapshot.exists) return;
 
-      const ledger = ledgerSnapshot.data() ?? {};
-      const amount = Number(ledger.amount);
-      const dayKey = typeof ledger.dayKey === "string" ? ledger.dayKey : "";
-      const monthKey = typeof ledger.monthKey === "string"
-        ? ledger.monthKey
-        : (dayKey ? dayKey.slice(0, 7) : "");
-      if (
-        ledger.type !== "delivery_earning" ||
-        ledger.orderId !== orderId ||
-        !Number.isFinite(amount) ||
-        amount <= 0
-      ) {
-        logger.error("Deleted order has an invalid captain delivery ledger; wallet was not changed.", {
-          orderId, captainId, ledgerType: ledger.type,
+      // No valid captain reference on the deleted order: record a durable audit
+      // event without touching any wallet or aggregate. Idempotent via the marker.
+      if (!captainId) {
+        await transaction.set(reversalRef, {
+          orderId,
+          captainId: null,
+          status: "missing_captain_reference",
+          appliedWalletAmount: 0,
+          unappliedAmount: 0,
+          amountKnown: false,
+          missingCaptainReference: true,
+          reconciliationReason: "order_has_no_valid_captain_reference",
+          createdAt: FieldValue.serverTimestamp(),
+        }, {merge: true});
+        logger.error("Deleted order has no valid captain reference; wallet was not changed.", {
+          orderId,
         });
         return;
       }
 
-      const dailyWalletRef = dayKey
-        ? captainRef.collection("daily_wallets").doc(dayKey)
-        : undefined;
-      const monthlyWalletRef = monthKey
-        ? captainRef.collection("monthly_wallets").doc(monthKey)
-        : undefined;
-      const [captainSnapshot, dailyWalletSnapshot, monthlyWalletSnapshot] = await Promise.all([
-        transaction.get(captainRef),
-        dailyWalletRef ? transaction.get(dailyWalletRef) : Promise.resolve(undefined),
-        monthlyWalletRef ? transaction.get(monthlyWalletRef) : Promise.resolve(undefined),
-      ]);
-
-      if (captainSnapshot.exists) {
-        const captain = captainSnapshot.data() ?? {};
-        const currentBalance = Number(captain.walletBalance ?? 0);
-        const currentOrders = Number(captain.totalOrdersCount ?? 0);
-        transaction.update(captainRef, {
-          walletBalance: (Number.isFinite(currentBalance) ? currentBalance : 0) - amount,
-          totalOrdersCount: Math.max(0, (Number.isFinite(currentOrders) ? currentOrders : 0) - 1),
-          updatedAt: FieldValue.serverTimestamp(),
-        });
-      }
-
-      if (dailyWalletRef && dailyWalletSnapshot?.exists) {
-        const daily = dailyWalletSnapshot.data() ?? {};
-        const dailyUpdate: Record<string, unknown> = {
-          totalEarnings: Math.max(0, (Number(daily.totalEarnings) || 0) - amount),
-          deliveredOrdersCount: Math.max(0, (Number(daily.deliveredOrdersCount) || 0) - 1),
-          updatedAt: FieldValue.serverTimestamp(),
-        };
-        for (const field of ["balanceAtClose", "closingBalance"]) {
-          if (typeof daily[field] === "number") {
-            dailyUpdate[field] = (daily[field] as number) - amount;
-          }
-        }
-        transaction.update(dailyWalletRef, dailyUpdate);
-      }
-
-      // Corrections intentionally update the original month, even after it is closed.
-      // The deterministic earning ledger is deleted in this same transaction, so retries
-      // cannot apply the reversal twice.
-      if (monthlyWalletRef && monthlyWalletSnapshot?.exists) {
-        const monthly = monthlyWalletSnapshot.data() ?? {};
-        const monthlyUpdate: Record<string, unknown> = {
-          totalEarnings: Math.max(0, (Number(monthly.totalEarnings) || 0) - amount),
-          deliveredOrdersCount: Math.max(0, (Number(monthly.deliveredOrdersCount) || 0) - 1),
-          updatedAt: FieldValue.serverTimestamp(),
-          lastCorrectionAt: FieldValue.serverTimestamp(),
-        };
-        // Keep the persisted archive snapshot aligned when a deleted order is
-        // reversed after month close; the original month remains the correction target.
-        if (typeof monthly.archivedTotalEarnings === "number") {
-          monthlyUpdate.archivedTotalEarnings = Math.max(
-            0,
-            monthly.archivedTotalEarnings - amount
-          );
-        }
-        if (typeof monthly.archivedDeliveredOrdersCount === "number") {
-          monthlyUpdate.archivedDeliveredOrdersCount = Math.max(
-            0,
-            monthly.archivedDeliveredOrdersCount - 1
-          );
-        }
-        transaction.update(monthlyWalletRef, monthlyUpdate);
-      }
-
-      transaction.delete(ledgerRef);
-      logger.info("Reversed captain delivery earning after order deletion.", {
-        orderId, captainId, amount, dayKey, monthKey,
-      });
+      await reverseCaptainWalletInTransaction(firestore, transaction, orderId, captainId);
     });
   }
 );

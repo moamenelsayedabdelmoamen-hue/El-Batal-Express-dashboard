@@ -505,6 +505,13 @@ function assertCaptainOperationalForOrder(data, nowMs) {
         receptionDisabled) {
         throw new types_js_1.DomainHttpsError("permission-denied", "حسابك غير مفعل أو موقوف حالياً، لا يمكنك قبول الطلبات.");
     }
+    const workStatus = readString(data, "workStatus").toLowerCase();
+    const readyShiftKey = readString(data, "readyShiftKey");
+    const workingShiftKey = readString(data, "workingShiftKey");
+    if (workStatus !== "working" || data.readyConfirmed !== true ||
+        !readyShiftKey || readyShiftKey !== workingShiftKey) {
+        throw new types_js_1.DomainHttpsError("failed-precondition", "يجب تأكيد الجاهزية والدخول في حالة يعمل الآن داخل الشفت قبل استقبال الطلبات.");
+    }
     const presenceStatus = readString(data, "presenceStatus").toLowerCase();
     if (data.isOnline !== true || presenceStatus === "offline") {
         throw new types_js_1.DomainHttpsError("failed-precondition", "لا يمكنك قبول أو استلام طلبات وأنت في وضع غير متصل.");
@@ -652,6 +659,9 @@ function assertMerchantAndSubscriptionValid(merchantId, merchantData, subData, n
     var _a, _b;
     if (!merchantId)
         return;
+    if (!subData) {
+        throw new types_js_1.DomainHttpsError("failed-precondition", "لا يوجد سجل اشتراك موثوق لهذا التاجر؛ لا يمكن إنشاء طلب جديد.");
+    }
     if (merchantData) {
         const mStatus = readString(merchantData, "status").toLowerCase();
         if (merchantData.isBlocked === true ||
@@ -684,10 +694,34 @@ function assertMerchantAndSubscriptionValid(merchantId, merchantData, subData, n
         }
     }
     if (subData) {
-        const sStatus = readString(subData, "status").toLowerCase();
-        if (sStatus &&
-            !["active", "approved", "trial", "نشط", "ساري"].includes(sStatus)) {
-            throw new types_js_1.DomainHttpsError("failed-precondition", "اشتراك التاجر غير مفعل حالياً.");
+        // The canonical subscription document is authoritative. Its existence alone
+        // must never be interpreted as proof of an active paid plan.
+        const sStatus = readString(subData, "status", "subscriptionStatus", "planStatus").toLowerCase();
+        const merchantSubStatus = readString(merchantData, "subscriptionStatus", "planStatus").toLowerCase();
+        const activeStatuses = [
+            "active", "approved", "trial", "enabled", "valid", "subscribed",
+            "نشط", "نشطة", "ساري", "سارية",
+        ];
+        const inactiveStatuses = [
+            "expired", "suspended", "disabled", "blocked", "cancelled", "canceled",
+            "inactive", "pending", "pending_review", "under_review",
+            "resubmission_required", "resubmission_requested", "rejected", "unsubscribed",
+        ];
+        if (sStatus && inactiveStatuses.includes(sStatus)) {
+            throw new types_js_1.DomainHttpsError("failed-precondition", "اشتراك التاجر منتهي أو موقوف أو لم تتم الموافقة عليه.");
+        }
+        if (sStatus && !activeStatuses.includes(sStatus)) {
+            throw new types_js_1.DomainHttpsError("failed-precondition", "حالة اشتراك التاجر غير معروفة؛ يرجى مراجعة الإدارة.");
+        }
+        if (subData.isActive === false || subData.isSubscribed === false) {
+            throw new types_js_1.DomainHttpsError("failed-precondition", "اشتراك التاجر غير نشط حالياً.");
+        }
+        const hasCanonicalActiveStatus = activeStatuses.includes(sStatus);
+        const hasActiveFlag = subData.isActive === true ||
+            subData.isSubscribed === true ||
+            (!sStatus && activeStatuses.includes(merchantSubStatus) && (merchantData === null || merchantData === void 0 ? void 0 : merchantData.isSubscribed) === true);
+        if (!hasCanonicalActiveStatus && !hasActiveFlag) {
+            throw new types_js_1.DomainHttpsError("failed-precondition", "لا يوجد اشتراك نشط ومعتمد لهذا التاجر.");
         }
         const sPaymentStatus = readString(subData, "paymentStatus").toLowerCase();
         if (sPaymentStatus &&
@@ -699,6 +733,8 @@ function assertMerchantAndSubscriptionValid(merchantId, merchantData, subData, n
                 "failed",
                 "resubmission_required",
                 "resubmission_requested",
+                "pending_verification",
+                "pending_review",
             ].includes(sPaymentStatus)) {
             throw new types_js_1.DomainHttpsError("failed-precondition", "لم يتم اعتماد الدفع لاشتراك التاجر بعد ولا يمكن طلب كباتن قبل الموافقة.");
         }
@@ -707,7 +743,11 @@ function assertMerchantAndSubscriptionValid(merchantId, merchantData, subData, n
             (capLimit < exports.MIN_PACKAGE_CAPTAINS || capLimit > exports.MAX_PACKAGE_CAPTAINS)) {
             throw new types_js_1.DomainHttpsError("failed-precondition", "الباقة الحالية لا تتضمن حداً صالحاً لعدد الكباتن.");
         }
-        const endMs = Math.max(parseTimestampMs(subData.endDate), parseTimestampMs(subData.expiryDate), parseTimestampMs(subData.expiresAt), parseTimestampMs(subData.subscriptionEndDate));
+        const startMs = Math.max(parseTimestampMs(subData.startDate), parseTimestampMs(subData.startDateMs), parseTimestampMs(subData.activatedAt), parseTimestampMs(subData.subscriptionStartDate));
+        if (startMs > 0 && nowMs < startMs) {
+            throw new types_js_1.DomainHttpsError("failed-precondition", "لم يبدأ اشتراك التاجر بعد؛ لا يمكن إنشاء طلب قبل تاريخ التفعيل.");
+        }
+        const endMs = Math.max(parseTimestampMs(subData.endDate), parseTimestampMs(subData.endDateMs), parseTimestampMs(subData.expiryDate), parseTimestampMs(subData.expiresAt), parseTimestampMs(subData.subscriptionEndDate));
         if (endMs > 0 && nowMs > endOfDayMs(endMs)) {
             throw new types_js_1.DomainHttpsError("failed-precondition", "انتهى اشتراك التاجر ولا يمكن إتمام هذا الطلب.");
         }
